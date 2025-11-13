@@ -1,9 +1,16 @@
 <script lang="ts">
-	import HelloWorld from '$lib/components/HelloWorld.svelte';
+	import CameraSelector from '$lib/components/CameraSelector.svelte';
+	import VideoLooper from '$lib/components/VideoLooper.svelte';
+
+	let selectedDeviceId = $state<string | null>(null);
+
+	function handleCameraSelected(deviceId: string) {
+		selectedDeviceId = deviceId;
+	}
 </script>
 
-<main
-	class="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 p-4 select-none"
->
-	<HelloWorld />
-</main>
+{#if selectedDeviceId === null}
+	<CameraSelector onCameraSelected={handleCameraSelected} />
+{:else}
+	<VideoLooper deviceId={selectedDeviceId} />
+{/if}

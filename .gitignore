@@ -4,3 +4,13 @@ dist
 .DS_Store
 .cursorrules
 .cursor/
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Logs
+*.log
+
+# OS
+Thumbs.db

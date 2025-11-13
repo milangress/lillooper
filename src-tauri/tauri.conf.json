@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "tauri2-svelte5-shadcn",
+  "productName": "lil_looper",
   "version": "2.0.0",
-  "identifier": "com.tauri2-svelte5-shadcn.dev",
+  "identifier": "com.lillooper.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -12,11 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "tauri2-svelte5-shadcn",
-        "width": 800,
-        "height": 600,
+        "title": "lil_looper",
+        "width": 1920,
+        "height": 1080,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": true
       }
     ],
     "security": {

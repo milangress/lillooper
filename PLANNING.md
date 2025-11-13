@@ -6,7 +6,23 @@ Your Task: Build a macOS desktop application named lil_looper. The application i
 This project is a desktop application built with Svelte 5 and Tauri 2. Its primary function is to capture a webcam feed, apply a user-selectable chroma key (greenscreen) effect, and feed the resulting video back into itself frame-by-frame. This creates an evolving visual where the keyed-out (transparent) areas of the live video reveal the accumulated history of all previous frames. The effect is analogous to an audio looper, where new layers are continuously added to build a complete composition. The application is intended to be run by the workshop facilitator on a computer connected to a projector.
 
 
-there should be two recordings one of the current loop to be available as a background for the next loop and then one of all the loops. so a continus recording for the final result.
+## Recording & Loop System Clarification
+
+**Loop Duration**: Each loop is exactly 1 minute long and automatically transitions to the next loop.
+
+**Recording Strategy**:
+- **Individual Loop Recordings**: Each 1-minute loop is recorded as a separate video blob stored in memory
+- **Continuous Final Recording**: A single continuous recording captures all loops from start to finish, which becomes the final export
+
+**Loop Progression**:
+1. **Loop 1 (0-1 min)**: Camera feed with chroma key applied. Transparent areas show empty/black background. This is recorded.
+2. **Loop 2 (1-2 min)**: New recording auto-starts. Camera feed with chroma key. Transparent areas now reveal Loop 1 playing as background. The composited result is recorded.
+3. **Loop 3 (2-3 min)**: Camera feed with chroma key. Transparent areas reveal Loop 2 playing as background. Recorded.
+4. **And so on...** Each loop builds upon the previous, creating increasingly layered compositions.
+
+**Playback Behavior**: Previous loop videos play in sync with the recording (all loops are same 1-minute duration, so no looping/freezing needed).
+
+**Final Export**: One continuous video file containing all loops concatenated together (e.g., 3 loops = 3-minute video).
 
 ## Core Technologies & Svelte 5 Syntax
 
@@ -33,13 +49,13 @@ Launch Application: The user opens the app.
 
 Select Camera: A simple UI prompts the user to choose from a dropdown of available cameras.
 
-Start Session: After selection, the camera feed appears, filling the window. The video feedback effect begins immediately.
+Start Session: After selection, the camera feed appears in fullscreen mode (optimized for projection at 1920x1080). The first loop begins immediately.
 
-Set Chroma Key: The user clicks on a color in the live video. This color becomes transparent, revealing the accumulating video feedback behind it.
+Set Chroma Key: The user clicks on a color in the live video. This color becomes transparent, revealing the background (previous loop or empty). The key color can be changed at any time by clicking again. Sliders adjust similarity, smoothness, and spill parameters.
 
-Build the Composition: Participants interact with the camera. Their movements are continuously layered into the evolving video artwork. The key color can be changed at any time by clicking again.
+Build the Composition: Each 1-minute loop automatically transitions to the next. Participants interact with the camera. Each new loop shows the previous loop through the transparent (chroma-keyed) areas, creating increasingly complex layered compositions.
 
-Record & Export: The facilitator clicks click "Stop Recording" at the end of a performance. The app then prompts them to save the captured video of the full session.
+Record & Export: The facilitator clicks "Stop Recording" at the end of the session. The app saves the continuous recording of all loops as a single video file via the Tauri save dialog.
 
 ## shader example:
 

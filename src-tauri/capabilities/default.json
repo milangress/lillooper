@@ -3,5 +3,10 @@
 	"identifier": "default",
 	"description": "enables the default permissions",
 	"windows": ["main"],
-	"permissions": ["core:default"]
+	"permissions": [
+		"core:default",
+		"dialog:allow-save",
+		"fs:allow-write-file",
+		"fs:allow-exists"
+	]
 }
