@@ -16,15 +16,18 @@ export interface WebGLContext {
 }
 
 export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
-	const gl = canvas.getContext('webgl', { 
+	const gl = canvas.getContext('webgl', {
 		premultipliedAlpha: false,
-		preserveDrawingBuffer: true 
+		preserveDrawingBuffer: true,
+		alpha: true
 	});
 
 	if (!gl) {
 		console.error('WebGL not supported');
 		return null;
 	}
+
+	console.log('WebGL context created successfully');
 
 	// Create and compile vertex shader
 	const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -91,6 +94,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
 	// Get uniform locations
 	const texLoc = gl.getUniformLocation(prog, 'tex');
@@ -125,7 +129,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 export function hexToRGB(hex: string): [number, number, number] {
 	const match = hex.match(/^#([0-9a-f]{6})$/i);
 	if (!match) return [0, 1, 0]; // Default to green
-	
+
 	const m = match[1];
 	return [
 		parseInt(m.substr(0, 2), 16) / 255,
