@@ -104,3 +104,5 @@ The built application will be in `src-tauri/target/release/bundle/`
 - Single chroma key color at a time
 
 
+
+
