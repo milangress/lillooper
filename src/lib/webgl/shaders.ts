@@ -1,8 +1,22 @@
-// Vertex shader - simple pass-through for a fullscreen quad
+// Vertex shader - handles positioning and cropping
 export const vertexShaderSource = `
-attribute vec2 c;
+attribute vec2 aPos; // 0..1 unit quad
+uniform vec4 uSrcRect;  // x, y, w, h (normalized 0..1) - SOURCE CROP
+uniform vec4 uDestRect; // x, y, w, h (normalized 0..1) - DESTINATION POSITION
+
+varying vec2 vTexCoord;
+
 void main(void) {
-  gl_Position = vec4(c, 0.0, 1.0);
+  // Calculate destination position in 0..1 space
+  vec2 destPos = uDestRect.xy + aPos * uDestRect.zw;
+
+  // Convert destPos (0..1) to clip space (-1..1)
+  // Y is flipped in WebGL clip space (1 is top, -1 is bottom) compared to DOM (0 top, 1 bottom)
+  gl_Position = vec4(destPos.x * 2.0 - 1.0, (1.0 - destPos.y) * 2.0 - 1.0, 0.0, 1.0);
+
+  // Texture Coord comes from uSrcRect (The Source Crop)
+  // We map the unit quad (0..1) to the sub-region uSrcRect of the texture
+  vTexCoord = uSrcRect.xy + aPos * uSrcRect.zw;
 }
 `;
 
@@ -11,13 +25,13 @@ export const fragmentShaderSource = `
 precision mediump float;
 
 uniform sampler2D tex;
-uniform float texWidth;
-uniform float texHeight;
+varying vec2 vTexCoord;
 
 uniform vec3 keyColor;
 uniform float similarity;
 uniform float smoothness;
 uniform float spill;
+uniform bool keyEnabled;
 
 // From https://github.com/libretro/glsl-shaders/blob/master/nnedi3/shaders/rgb-to-yuv.glsl
 vec2 RGBtoUV(vec3 rgb) {
@@ -29,6 +43,11 @@ vec2 RGBtoUV(vec3 rgb) {
 
 vec4 ProcessChromaKey(vec2 texCoord) {
   vec4 rgba = texture2D(tex, texCoord);
+
+  if (!keyEnabled) {
+    return rgba;
+  }
+
   float chromaDist = distance(RGBtoUV(texture2D(tex, texCoord).rgb), RGBtoUV(keyColor));
 
   float baseMask = chromaDist - similarity;
@@ -43,8 +62,6 @@ vec4 ProcessChromaKey(vec2 texCoord) {
 }
 
 void main(void) {
-  vec2 texCoord = vec2(gl_FragCoord.x/texWidth, 1.0 - (gl_FragCoord.y/texHeight));
-  gl_FragColor = ProcessChromaKey(texCoord);
+  gl_FragColor = ProcessChromaKey(vTexCoord);
 }
 `;
-

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CameraSelector from '$lib/components/CameraSelector.svelte';
-	import VideoLooper from '$lib/components/VideoLooper.svelte';
+	import VideoCompositor from '$lib/components/VideoCompositor.svelte';
 
 	let selectedDeviceId = $state<string | null>(null);
 
@@ -12,5 +12,5 @@
 {#if selectedDeviceId === null}
 	<CameraSelector onCameraSelected={handleCameraSelected} />
 {:else}
-	<VideoLooper deviceId={selectedDeviceId} />
+	<VideoCompositor deviceId={selectedDeviceId} />
 {/if}

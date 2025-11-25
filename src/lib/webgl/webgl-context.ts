@@ -5,12 +5,13 @@ export interface WebGLContext {
 	program: WebGLProgram;
 	uniforms: {
 		texLoc: WebGLUniformLocation;
-		texWidthLoc: WebGLUniformLocation;
-		texHeightLoc: WebGLUniformLocation;
+		uSrcRectLoc: WebGLUniformLocation;
+		uDestRectLoc: WebGLUniformLocation;
 		keyColorLoc: WebGLUniformLocation;
 		similarityLoc: WebGLUniformLocation;
 		smoothnessLoc: WebGLUniformLocation;
 		spillLoc: WebGLUniformLocation;
+		keyEnabledLoc: WebGLUniformLocation;
 	};
 	texture: WebGLTexture;
 }
@@ -74,12 +75,18 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	gl.useProgram(prog);
 
-	// Set up vertex buffer (fullscreen quad)
+	// Set up vertex buffer (0..1 unit quad)
 	const vb = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, 1, -1, -1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+	// Triangle Fan: 0,0 -> 1,0 -> 1,1 -> 0,1
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+		0, 0,
+		1, 0,
+		1, 1,
+		0, 1
+	]), gl.STATIC_DRAW);
 
-	const coordLoc = gl.getAttribLocation(prog, 'c');
+	const coordLoc = gl.getAttribLocation(prog, 'aPos');
 	gl.vertexAttribPointer(coordLoc, 2, gl.FLOAT, false, 0, 0);
 	gl.enableVertexAttribArray(coordLoc);
 
@@ -98,29 +105,30 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	// Get uniform locations
 	const texLoc = gl.getUniformLocation(prog, 'tex');
-	const texWidthLoc = gl.getUniformLocation(prog, 'texWidth');
-	const texHeightLoc = gl.getUniformLocation(prog, 'texHeight');
+	const uSrcRectLoc = gl.getUniformLocation(prog, 'uSrcRect');
+	const uDestRectLoc = gl.getUniformLocation(prog, 'uDestRect');
 	const keyColorLoc = gl.getUniformLocation(prog, 'keyColor');
 	const similarityLoc = gl.getUniformLocation(prog, 'similarity');
 	const smoothnessLoc = gl.getUniformLocation(prog, 'smoothness');
 	const spillLoc = gl.getUniformLocation(prog, 'spill');
+	const keyEnabledLoc = gl.getUniformLocation(prog, 'keyEnabled');
 
-	if (!texLoc || !texWidthLoc || !texHeightLoc || !keyColorLoc || !similarityLoc || !smoothnessLoc || !spillLoc) {
+	if (!texLoc || !uSrcRectLoc || !uDestRectLoc || !keyColorLoc || !similarityLoc || !smoothnessLoc || !spillLoc || !keyEnabledLoc) {
 		console.error('Failed to get uniform locations');
-		return null;
 	}
 
 	return {
 		gl,
 		program: prog,
 		uniforms: {
-			texLoc,
-			texWidthLoc,
-			texHeightLoc,
-			keyColorLoc,
-			similarityLoc,
-			smoothnessLoc,
-			spillLoc
+			texLoc: texLoc!,
+			uSrcRectLoc: uSrcRectLoc!,
+			uDestRectLoc: uDestRectLoc!,
+			keyColorLoc: keyColorLoc!,
+			similarityLoc: similarityLoc!,
+			smoothnessLoc: smoothnessLoc!,
+			spillLoc: spillLoc!,
+			keyEnabledLoc: keyEnabledLoc!
 		},
 		texture: tex
 	};
@@ -137,4 +145,3 @@ export function hexToRGB(hex: string): [number, number, number] {
 		parseInt(m.substr(4, 2), 16) / 255
 	];
 }
-

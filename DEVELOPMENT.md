@@ -30,79 +30,32 @@ bun run tauri dev
 
 The app will open in a fullscreen window. Press `Cmd+Q` (macOS) to quit.
 
-## Building
-
-```bash
-# Build for production
-bun run tauri build
-```
-
-The built application will be in `src-tauri/target/release/bundle/`
-
 ## Testing the Chroma Key
 
 1. Start the app in dev mode
 2. Select your camera
-3. Start recording
-4. Click "Pick from video" button
-5. Click on a bright, solid color area in your video (green works best)
-6. Adjust the **Similarity** slider to control how much of that color becomes transparent
-7. Adjust **Smoothness** for edge feathering
-8. Adjust **Spill** to reduce color bleeding
-
-## Tips
-
-- **Best Results**: Use a bright, evenly-lit colored backdrop (green or blue screen)
-- **Lighting**: Ensure consistent lighting on the backdrop
-- **Color Selection**: Pick the brightest, most saturated part of your backdrop
-- **Similarity**: Start low (0.3-0.4) and increase if needed
-- **Testing**: Try waving your hand in front of the camera to see the transparency effect
-
-## Troubleshooting
-
-### Camera not showing up
-- Grant camera permissions in System Preferences → Privacy & Security → Camera
-- Restart the app after granting permissions
-
-### WebGL not working
-- Check if your browser/system supports WebGL
-- Try updating your graphics drivers
-
-### Recording fails to save
-- Ensure you have write permissions to the selected save location
-- Check that you have enough disk space
-
-### TypeScript warnings about plugins
-- These are cosmetic and don't affect functionality
-- The types are generated during build and work correctly at runtime
+3. **Draw a Layer**: Click and drag on the video to define a region.
+4. **Select Layer**: Click the box you just drew.
+5. **Pick Color**: Hold `Shift` and click on the background color inside the box.
+6. **Tune**: Adjust **Similarity** and **Smoothness** in the sidebar.
+   - You should see the background turn black within the box (Edit Mode Preview).
+7. **Live Mode**: Click "Live Preview" to see the final composition.
 
 ## Code Structure
 
 ### Frontend (Svelte)
-- `src/App.svelte` - Main app component, handles camera selection flow
-- `src/lib/components/CameraSelector.svelte` - Camera selection UI
-- `src/lib/components/VideoLooper.svelte` - Core looper functionality
-- `src/lib/webgl/` - WebGL shader system
+- `src/App.svelte`: Root component, handles camera selection.
+- `src/lib/components/VideoCompositor.svelte`: Main engine. Handles WebGL loop, recording, and mode switching.
+- `src/lib/components/LayerEditor.svelte`: Overlay for drawing and manipulating crop rectangles.
+- `src/lib/components/LayerProperties.svelte`: Sidebar for adjusting layer settings.
+- `src/lib/compositor-state.svelte.ts`: Global state store (Layers, Mode, Selection).
+- `src/lib/webgl/`: Shaders and Context initialization.
 
 ### Backend (Rust/Tauri)
-- `src-tauri/src/lib.rs` - Main Tauri setup
-- `src-tauri/tauri.conf.json` - App configuration
+- `src-tauri/src/lib.rs`: Main Tauri setup with file system and dialog plugins.
 
 ## Performance Notes
 
-- Recording at 1080p requires decent CPU/GPU
-- Each loop creates a video blob in memory (~20-30MB per minute)
-- The continuous recording writes to a growing array of chunks
-- For long sessions (10+ loops), monitor memory usage
-
-## Known Limitations
-
-- Fixed 60-second loop duration
-- Cannot edit previous loops
-- No audio recording
-- WebM format only (not all players support it)
-- Single chroma key color at a time
-
-
-
-
+- The application renders multiple WebGL passes per frame (one per layer).
+- Recording is done via `MediaRecorder` capturing the canvas stream at 30fps / 8Mbps.
+- Ensure your GPU drivers are up to date.
