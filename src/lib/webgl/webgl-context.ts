@@ -1,4 +1,4 @@
-import { vertexShaderSource, fragmentShaderSource } from './shaders';
+import { fragmentShaderSource, vertexShaderSource } from "./shaders";
 
 export interface WebGLContext {
 	gl: WebGLRenderingContext;
@@ -17,51 +17,57 @@ export interface WebGLContext {
 }
 
 export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
-	const gl = canvas.getContext('webgl', {
+	const gl = canvas.getContext("webgl", {
 		premultipliedAlpha: false,
 		preserveDrawingBuffer: true,
-		alpha: true
+		alpha: true,
 	});
 
 	if (!gl) {
-		console.error('WebGL not supported');
+		console.error("WebGL not supported");
 		return null;
 	}
 
-	console.log('WebGL context created successfully');
+	console.log("WebGL context created successfully");
 
 	// Create and compile vertex shader
 	const vs = gl.createShader(gl.VERTEX_SHADER);
 	if (!vs) {
-		console.error('Failed to create vertex shader');
+		console.error("Failed to create vertex shader");
 		return null;
 	}
 	gl.shaderSource(vs, vertexShaderSource);
 	gl.compileShader(vs);
 
 	if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-		console.error('Vertex shader compilation error:', gl.getShaderInfoLog(vs));
+		console.error(
+			"Vertex shader compilation error:",
+			gl.getShaderInfoLog(vs)
+		);
 		return null;
 	}
 
 	// Create and compile fragment shader
 	const fs = gl.createShader(gl.FRAGMENT_SHADER);
 	if (!fs) {
-		console.error('Failed to create fragment shader');
+		console.error("Failed to create fragment shader");
 		return null;
 	}
 	gl.shaderSource(fs, fragmentShaderSource);
 	gl.compileShader(fs);
 
 	if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-		console.error('Fragment shader compilation error:', gl.getShaderInfoLog(fs));
+		console.error(
+			"Fragment shader compilation error:",
+			gl.getShaderInfoLog(fs)
+		);
 		return null;
 	}
 
 	// Create and link program
 	const prog = gl.createProgram();
 	if (!prog) {
-		console.error('Failed to create program');
+		console.error("Failed to create program");
 		return null;
 	}
 	gl.attachShader(prog, vs);
@@ -69,7 +75,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	gl.linkProgram(prog);
 
 	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-		console.error('Program linking error:', gl.getProgramInfoLog(prog));
+		console.error("Program linking error:", gl.getProgramInfoLog(prog));
 		return null;
 	}
 
@@ -79,14 +85,13 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	const vb = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, vb);
 	// Triangle Fan: 0,0 -> 1,0 -> 1,1 -> 0,1
-	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-		0, 0,
-		1, 0,
-		1, 1,
-		0, 1
-	]), gl.STATIC_DRAW);
+	gl.bufferData(
+		gl.ARRAY_BUFFER,
+		new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+		gl.STATIC_DRAW
+	);
 
-	const coordLoc = gl.getAttribLocation(prog, 'aPos');
+	const coordLoc = gl.getAttribLocation(prog, "aPos");
 	gl.vertexAttribPointer(coordLoc, 2, gl.FLOAT, false, 0, 0);
 	gl.enableVertexAttribArray(coordLoc);
 
@@ -94,7 +99,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	gl.activeTexture(gl.TEXTURE0);
 	const tex = gl.createTexture();
 	if (!tex) {
-		console.error('Failed to create texture');
+		console.error("Failed to create texture");
 		return null;
 	}
 	gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -104,17 +109,26 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
 	// Get uniform locations
-	const texLoc = gl.getUniformLocation(prog, 'tex');
-	const uSrcRectLoc = gl.getUniformLocation(prog, 'uSrcRect');
-	const uDestRectLoc = gl.getUniformLocation(prog, 'uDestRect');
-	const keyColorLoc = gl.getUniformLocation(prog, 'keyColor');
-	const similarityLoc = gl.getUniformLocation(prog, 'similarity');
-	const smoothnessLoc = gl.getUniformLocation(prog, 'smoothness');
-	const spillLoc = gl.getUniformLocation(prog, 'spill');
-	const keyEnabledLoc = gl.getUniformLocation(prog, 'keyEnabled');
+	const texLoc = gl.getUniformLocation(prog, "tex");
+	const uSrcRectLoc = gl.getUniformLocation(prog, "uSrcRect");
+	const uDestRectLoc = gl.getUniformLocation(prog, "uDestRect");
+	const keyColorLoc = gl.getUniformLocation(prog, "keyColor");
+	const similarityLoc = gl.getUniformLocation(prog, "similarity");
+	const smoothnessLoc = gl.getUniformLocation(prog, "smoothness");
+	const spillLoc = gl.getUniformLocation(prog, "spill");
+	const keyEnabledLoc = gl.getUniformLocation(prog, "keyEnabled");
 
-	if (!texLoc || !uSrcRectLoc || !uDestRectLoc || !keyColorLoc || !similarityLoc || !smoothnessLoc || !spillLoc || !keyEnabledLoc) {
-		console.error('Failed to get uniform locations');
+	if (
+		!texLoc ||
+		!uSrcRectLoc ||
+		!uDestRectLoc ||
+		!keyColorLoc ||
+		!similarityLoc ||
+		!smoothnessLoc ||
+		!spillLoc ||
+		!keyEnabledLoc
+	) {
+		console.error("Failed to get uniform locations");
 	}
 
 	return {
@@ -128,9 +142,9 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			similarityLoc: similarityLoc!,
 			smoothnessLoc: smoothnessLoc!,
 			spillLoc: spillLoc!,
-			keyEnabledLoc: keyEnabledLoc!
+			keyEnabledLoc: keyEnabledLoc!,
 		},
-		texture: tex
+		texture: tex,
 	};
 }
 
@@ -142,6 +156,6 @@ export function hexToRGB(hex: string): [number, number, number] {
 	return [
 		parseInt(m.substr(0, 2), 16) / 255,
 		parseInt(m.substr(2, 2), 16) / 255,
-		parseInt(m.substr(4, 2), 16) / 255
+		parseInt(m.substr(4, 2), 16) / 255,
 	];
 }
