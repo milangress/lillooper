@@ -45,6 +45,11 @@
 					},
 				});
 
+				if (!webcamVideoEl || !canvasEl) {
+					console.error("Video or canvas element not ready");
+					return;
+				}
+
 				webcamVideoEl.srcObject = stream;
 				await webcamVideoEl.play();
 
@@ -71,7 +76,12 @@
 
 	function startRenderLoop() {
 		const render = () => {
-			if (!webglContext || !webcamVideoEl.readyState) {
+			if (!webglContext || !webcamVideoEl || !canvasEl) {
+				animationFrameId = requestAnimationFrame(render);
+				return;
+			}
+
+			if (webcamVideoEl.readyState === 0) {
 				animationFrameId = requestAnimationFrame(render);
 				return;
 			}
@@ -254,13 +264,64 @@
 		render();
 	}
 
+	// Preferred codecs in order (MP4/H.264 is best for macOS hardware encoding)
+	const CODEC_PREFERENCES = [
+		{
+			mimeType: "video/mp4;codecs=avc1",
+			extension: "mp4",
+			blobType: "video/mp4",
+		},
+		{
+			mimeType: "video/webm;codecs=h264",
+			extension: "webm",
+			blobType: "video/webm",
+		},
+		{
+			mimeType: "video/webm;codecs=vp9",
+			extension: "webm",
+			blobType: "video/webm",
+		},
+		{
+			mimeType: "video/webm;codecs=vp8",
+			extension: "webm",
+			blobType: "video/webm",
+		},
+		{ mimeType: "video/webm", extension: "webm", blobType: "video/webm" },
+	];
+
+	let activeCodec = CODEC_PREFERENCES[0]; // Track which codec is in use
+
+	function getSupportedCodec() {
+		for (const codec of CODEC_PREFERENCES) {
+			if (MediaRecorder.isTypeSupported(codec.mimeType)) {
+				console.log(`Using codec: ${codec.mimeType}`);
+				return codec;
+			}
+		}
+		console.warn("No preferred codec supported, using default");
+		return null;
+	}
+
 	function startRecording() {
+		if (!canvasEl) {
+			console.error("Canvas element not ready for recording");
+			return;
+		}
 		const stream = canvasEl.captureStream(30);
 		recordedChunks = [];
-		mediaRecorder = new MediaRecorder(stream, {
-			mimeType: "video/webm;codecs=vp9",
+
+		const codec = getSupportedCodec();
+		activeCodec = codec ?? CODEC_PREFERENCES[0];
+
+		const options: MediaRecorderOptions = {
 			videoBitsPerSecond: 8000000,
-		});
+		};
+
+		if (codec) {
+			options.mimeType = codec.mimeType;
+		}
+
+		mediaRecorder = new MediaRecorder(stream, options);
 
 		mediaRecorder.ondataavailable = (e) => {
 			if (e.data.size > 0) recordedChunks.push(e.data);
@@ -279,17 +340,17 @@
 		// Wait for final blob
 		await new Promise((resolve) => setTimeout(resolve, 500));
 
-		const blob = new Blob(recordedChunks, { type: "video/webm" });
+		const blob = new Blob(recordedChunks, { type: activeCodec.blobType });
 
 		try {
 			const filePath = await save({
 				filters: [
 					{
 						name: "Video",
-						extensions: ["webm"],
+						extensions: [activeCodec.extension],
 					},
 				],
-				defaultPath: `composition_${Date.now()}.webm`,
+				defaultPath: `composition_${Date.now()}.${activeCodec.extension}`,
 			});
 
 			if (filePath) {
