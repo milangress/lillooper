@@ -79,10 +79,9 @@
 						id="camera-select"
 						bind:value={selectedDeviceId}
 						class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
-						{#each devices as device}
+						{#each devices as device, i (device.deviceId)}
 							<option value={device.deviceId}>
-								{device.label ||
-									`Camera ${devices.indexOf(device) + 1}`}
+								{device.label || `Camera ${i + 1}`}
 							</option>
 						{/each}
 					</select>

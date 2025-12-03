@@ -51,7 +51,7 @@ export class CompositorState {
 				color: "#00ff00",
 				similarity: 0.04,
 				smoothness: 0.01,
-				spill: 0.0,
+				spill: 0.01,
 			},
 		});
 

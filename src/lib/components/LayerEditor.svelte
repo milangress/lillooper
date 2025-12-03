@@ -223,7 +223,6 @@
 			height: {videoLayout.height}px;
 		">
 		{#each compositor.layers as layer (layer.id)}
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="absolute border-2 transition-colors duration-75"
 				class:border-yellow-400={compositor.selectedLayerId ===
