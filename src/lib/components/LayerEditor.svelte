@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { compositor } from '$lib/compositor-state.svelte';
-	import type { Rect } from '$lib/compositor-state.svelte';
-	import { onMount, onDestroy } from 'svelte';
+	import type { Rect } from "$lib/compositor-state.svelte";
+	import { compositor } from "$lib/compositor-state.svelte";
+	import { onDestroy, onMount } from "svelte";
 
 	interface Props {
 		videoElement?: HTMLVideoElement;
@@ -25,8 +25,11 @@
 
 	function updateLayout() {
 		if (!container) return;
-		const { width: containerW, height: containerH } = container.getBoundingClientRect();
-		const videoAspect = compositor.canvasSize.width / compositor.canvasSize.height || 16/9;
+		const { width: containerW, height: containerH } =
+			container.getBoundingClientRect();
+		const videoAspect =
+			compositor.canvasSize.width / compositor.canvasSize.height ||
+			16 / 9;
 		const containerAspect = containerW / containerH;
 
 		if (containerAspect > videoAspect) {
@@ -37,7 +40,7 @@
 				left: (containerW - w) / 2,
 				top: 0,
 				width: w,
-				height: h
+				height: h,
 			};
 		} else {
 			// Letterbars (black bars top/bottom)
@@ -47,7 +50,7 @@
 				left: 0,
 				top: (containerH - h) / 2,
 				width: w,
-				height: h
+				height: h,
 			};
 		}
 	}
@@ -56,12 +59,12 @@
 		updateLayout();
 		resizeObserver = new ResizeObserver(updateLayout);
 		resizeObserver.observe(container);
-		window.addEventListener('resize', updateLayout);
+		window.addEventListener("resize", updateLayout);
 	});
 
 	onDestroy(() => {
 		if (resizeObserver) resizeObserver.disconnect();
-		window.removeEventListener('resize', updateLayout);
+		window.removeEventListener("resize", updateLayout);
 	});
 
 	function getNormalizedPos(e: MouseEvent) {
@@ -72,17 +75,17 @@
 
 		return {
 			x: Math.max(0, Math.min(1, relativeX / videoLayout.width)),
-			y: Math.max(0, Math.min(1, relativeY / videoLayout.height))
+			y: Math.max(0, Math.min(1, relativeY / videoLayout.height)),
 		};
 	}
 
-	function pickColor(pos: { x: number, y: number }) {
+	function pickColor(pos: { x: number; y: number }) {
 		if (!videoElement) return;
 
-		const canvas = document.createElement('canvas');
+		const canvas = document.createElement("canvas");
 		canvas.width = videoElement.videoWidth;
 		canvas.height = videoElement.videoHeight;
-		const ctx = canvas.getContext('2d');
+		const ctx = canvas.getContext("2d");
 		if (!ctx) return;
 
 		ctx.drawImage(videoElement, 0, 0);
@@ -95,7 +98,10 @@
 
 		const selectedId = compositor.selectedLayerId;
 		if (selectedId) {
-			compositor.updateLayerChroma(selectedId, { color: hex, enabled: true });
+			compositor.updateLayerChroma(selectedId, {
+				color: hex,
+				enabled: true,
+			});
 		}
 	}
 
@@ -110,12 +116,17 @@
 			return;
 		}
 
-		const sortedLayers = [...compositor.layers].sort((a, b) => b.zIndex - a.zIndex);
+		const sortedLayers = [...compositor.layers].sort(
+			(a, b) => b.zIndex - a.zIndex
+		);
 
 		// Find top-most layer under cursor
-		const clickedLayer = sortedLayers.find(l =>
-			pos.x >= l.rect.x && pos.x <= l.rect.x + l.rect.width &&
-			pos.y >= l.rect.y && pos.y <= l.rect.y + l.rect.height
+		const clickedLayer = sortedLayers.find(
+			(l) =>
+				pos.x >= l.rect.x &&
+				pos.x <= l.rect.x + l.rect.width &&
+				pos.y >= l.rect.y &&
+				pos.y <= l.rect.y + l.rect.height
 		);
 
 		if (clickedLayer) {
@@ -124,7 +135,7 @@
 			draggedLayerId = clickedLayer.id;
 			dragOffset = {
 				x: pos.x - clickedLayer.rect.x,
-				y: pos.y - clickedLayer.rect.y
+				y: pos.y - clickedLayer.rect.y,
 			};
 		} else {
 			// Start drawing new layer
@@ -135,7 +146,7 @@
 				x: pos.x,
 				y: pos.y,
 				width: 0,
-				height: 0
+				height: 0,
 			};
 		}
 	}
@@ -159,10 +170,12 @@
 				x: width > 0 ? startPos.x : startPos.x + width,
 				y: height > 0 ? startPos.y : startPos.y + height,
 				width: Math.abs(width),
-				height: Math.abs(height)
+				height: Math.abs(height),
 			};
 		} else if (isDragging && draggedLayerId) {
-			const layer = compositor.layers.find(l => l.id === draggedLayerId);
+			const layer = compositor.layers.find(
+				(l) => l.id === draggedLayerId
+			);
 			if (layer) {
 				let newX = pos.x - dragOffset.x;
 				let newY = pos.y - dragOffset.y;
@@ -171,7 +184,7 @@
 				newY = Math.max(0, Math.min(1 - layer.rect.height, newY));
 
 				compositor.updateLayer(draggedLayerId, {
-					rect: { ...layer.rect, x: newX, y: newY }
+					rect: { ...layer.rect, x: newX, y: newY },
 				});
 			}
 		}
@@ -199,8 +212,7 @@
 	onmousedown={handleMouseDown}
 	onmousemove={handleMouseMove}
 	onmouseup={handleMouseUp}
-	onmouseleave={handleMouseUp}
->
+	onmouseleave={handleMouseUp}>
 	<!-- Render Layers mapped to Video Layout -->
 	<div
 		class="absolute border border-white/20"
@@ -209,13 +221,13 @@
 			top: {videoLayout.top}px;
 			width: {videoLayout.width}px;
 			height: {videoLayout.height}px;
-		"
-	>
+		">
 		{#each compositor.layers as layer (layer.id)}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="absolute border-2 transition-colors duration-75"
-				class:border-yellow-400={compositor.selectedLayerId === layer.id}
+				class:border-yellow-400={compositor.selectedLayerId ===
+					layer.id}
 				class:border-white={compositor.selectedLayerId !== layer.id}
 				class:opacity-50={compositor.selectedLayerId !== layer.id}
 				style="
@@ -224,10 +236,10 @@
 					width: {layer.rect.width * 100}%;
 					height: {layer.rect.height * 100}%;
 					z-index: {layer.zIndex};
-				"
-			>
+				">
 				{#if compositor.selectedLayerId === layer.id}
-					<div class="absolute -top-6 left-0 bg-yellow-400 px-1 text-xs font-bold text-black">
+					<div
+						class="absolute -top-6 left-0 bg-yellow-400 px-1 text-xs font-bold text-black">
 						{layer.name} ({layer.zIndex})
 					</div>
 				{/if}
@@ -243,13 +255,14 @@
 					top: {currentRect.y * 100}%;
 					width: {currentRect.width * 100}%;
 					height: {currentRect.height * 100}%;
-				"
-			></div>
+				">
+			</div>
 		{/if}
 	</div>
 
 	<!-- Hint Text -->
-	<div class="absolute top-4 left-1/2 -translate-x-1/2 text-xs text-white/50 pointer-events-none">
+	<div
+		class="absolute top-4 left-1/2 -translate-x-1/2 text-xs text-white/50 pointer-events-none">
 		Shift + Click to pick chroma color from video
 	</div>
 </div>
