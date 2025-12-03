@@ -1,10 +1,10 @@
 [package]
 name = "app"
 version = "1.0.0"
-description = "A simple desktop application template combining Tauri 2 with Svelte 5 and shadcn-svelte with a basic ci/cd implemented."
-authors = ["Alysonhower Veras Vieira"]
+description = "A desktop application for looping greeenscreen video."
+authors = ["Milan Gress"]
 license = "MIT"
-repository = "alysonhower/tauri2-svelte5-shadcn"
+repository = "milangress/lil_looper"
 edition = "2021"
 rust-version = "1.77.2"
 
@@ -15,13 +15,13 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.2.0", features = [] }
+tauri-build = { version = "2.5.3", features = [] }
 
 [dependencies]
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.6.2", features = [] }
+tauri = { version = "2.9.4", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
