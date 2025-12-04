@@ -122,7 +122,9 @@
 			}
 
 			// Render Logic based on Mode
-			if (compositor.mode === "live") {
+			// When looping, always render live mode (for recording), regardless of UI mode
+			const renderMode = compositor.isLooping ? "live" : compositor.mode;
+			if (renderMode === "live") {
 				// LIVE MODE: Render all layers stretched to full screen
 
 				// Clear background
@@ -559,8 +561,8 @@
 		<LayerEditor videoElement={webcamVideoEl} />
 	{/if}
 
-	<!-- Properties Panel (Visible only in Edit Mode) -->
-	{#if compositor.mode === "edit"}
+	<!-- Properties Panel (Visible in Edit Mode, or during looping for adjustments) -->
+	{#if compositor.mode === "edit" || compositor.isLooping}
 		<LayerProperties />
 	{/if}
 
@@ -588,8 +590,7 @@
 			<Button
 				variant={compositor.mode === "edit" ? "default" : "ghost"}
 				size="sm"
-				onclick={() => (compositor.mode = "edit")}
-				disabled={compositor.isLooping}>
+				onclick={() => (compositor.mode = "edit")}>
 				Editor
 			</Button>
 			<Button
