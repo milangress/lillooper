@@ -8,7 +8,8 @@
 		initWebGL,
 		type WebGLContext,
 	} from "$lib/webgl/webgl-context";
-	import { save } from "@tauri-apps/plugin-dialog";
+	import { invoke } from "@tauri-apps/api/core";
+	import { open, save } from "@tauri-apps/plugin-dialog";
 	import { writeFile } from "@tauri-apps/plugin-fs";
 	import { onDestroy } from "svelte";
 	import LayerEditor from "./LayerEditor.svelte";
@@ -558,6 +559,52 @@
 		compositor.loopCount = 0;
 	}
 
+	// ===== MERGE & EXPORT =====
+
+	let isMerging = $state(false);
+
+	async function mergeLoops() {
+		// Check if ffmpeg is available first
+		const hasFfmpeg = await invoke<boolean>("check_ffmpeg");
+		if (!hasFfmpeg) {
+			alert("❌ ffmpeg not found.\n\nInstall it with: brew install ffmpeg");
+			return;
+		}
+
+		// Step 1: Pick a folder containing loop files
+		const sessionDir = await open({
+			directory: true,
+			title: "Select folder with loop files",
+			defaultPath: "~/Movies/lillooper",
+		});
+
+		if (!sessionDir) return;
+
+		// Step 2: Pick output location
+		const outputPath = await save({
+			filters: [{ name: "Video", extensions: ["mp4", "webm"] }],
+			defaultPath: `merged_${Date.now()}.mp4`,
+		});
+
+		if (!outputPath) return;
+
+		// Step 3: Merge
+		isMerging = true;
+
+		try {
+			const result = await invoke<string>("merge_loops", {
+				sessionDir,
+				outputPath,
+			});
+			alert(`✅ ${result}`);
+		} catch (err) {
+			console.error("Merge failed:", err);
+			alert(`❌ Merge failed:\n\n${err}`);
+		} finally {
+			isMerging = false;
+		}
+	}
+
 	function cleanup() {
 		if (animationFrameId) cancelAnimationFrame(animationFrameId);
 		if (stream) stream.getTracks().forEach((t) => t.stop());
@@ -617,7 +664,8 @@
 					)}
 				</span>
 				{#if recordingManager.isSaving}
-					<span class="text-green-400 text-xs animate-pulse">💾 Saving...</span>
+					<span class="text-green-400 text-xs animate-pulse"
+						>💾 Saving...</span>
 				{/if}
 			</div>
 		</div>
@@ -633,7 +681,10 @@
 				</div>
 				{#if recordingManager.lastSavedLoop > 0}
 					<div class="text-gray-500 mt-1">
-						✓ {recordingManager.lastSavedLoop} loop{recordingManager.lastSavedLoop > 1 ? "s" : ""} saved
+						✓ {recordingManager.lastSavedLoop} loop{recordingManager.lastSavedLoop >
+						1
+							? "s"
+							: ""} saved
 					</div>
 				{/if}
 			</div>
@@ -703,5 +754,14 @@
 				Stop
 			</Button>
 		{/if}
+
+		<!-- Merge Loops (always available) -->
+		<Button
+			onclick={mergeLoops}
+			size="sm"
+			class="bg-green-600 hover:bg-green-700"
+			disabled={isMerging}>
+			{isMerging ? "Merging..." : "📦 Merge Loops"}
+		</Button>
 	</div>
 </div>

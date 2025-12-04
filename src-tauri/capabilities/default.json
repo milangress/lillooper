@@ -6,9 +6,10 @@
 	"permissions": [
 		"core:default",
 		"core:path:default",
-		"dialog:allow-save",
+		"dialog:default",
 		"fs:default",
 		"fs:allow-app-write-recursive",
-		"fs:allow-video-write-recursive"
+		"fs:allow-video-write-recursive",
+		"fs:allow-video-read-recursive"
 	]
 }

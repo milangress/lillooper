@@ -1,5 +1,6 @@
 mod commands;
 use commands::default::{read, write};
+use commands::video::{check_ffmpeg, merge_loops};
 
 #[allow(clippy::missing_panics_doc)]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,7 +18,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![read, write])
+        .invoke_handler(tauri::generate_handler![read, write, merge_loops, check_ffmpeg])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

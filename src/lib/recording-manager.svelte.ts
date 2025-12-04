@@ -145,4 +145,3 @@ class RecordingManager {
 
 // Singleton instance
 export const recordingManager = new RecordingManager();
-
