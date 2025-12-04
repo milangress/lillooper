@@ -5,8 +5,10 @@
 	"windows": ["main"],
 	"permissions": [
 		"core:default",
+		"core:path:default",
 		"dialog:allow-save",
-		"fs:allow-write-file",
-		"fs:allow-exists"
+		"fs:default",
+		"fs:allow-app-write-recursive",
+		"fs:allow-video-write-recursive"
 	]
 }

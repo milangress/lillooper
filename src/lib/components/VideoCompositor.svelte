@@ -2,6 +2,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import { compositor } from "$lib/compositor-state.svelte";
 	import { loopManager } from "$lib/loop-manager.svelte";
+	import { recordingManager } from "$lib/recording-manager.svelte";
 	import {
 		hexToRGB,
 		initWebGL,
@@ -29,15 +30,21 @@
 	let recordingContext: WebGLContext | null = null;
 	let stream: MediaStream | null = null;
 
-	// Recording
+	// Recording (manual export)
 	let mediaRecorder: MediaRecorder | null = null;
 	let recordedChunks: Blob[] = [];
 	let isRecording = $state(false);
 	let animationFrameId: number | null = null;
 
-	// Loop recording
-	let loopMediaRecorder: MediaRecorder | null = null;
-	let loopRecordedChunks: Blob[] = [];
+	// Loop recording - composed video
+	let loopComposedRecorder: MediaRecorder | null = null;
+	let loopComposedChunks: Blob[] = [];
+
+	// Loop recording - raw webcam video
+	let loopRawRecorder: MediaRecorder | null = null;
+	let loopRawChunks: Blob[] = [];
+
+	// Loop timing
 	let loopStartTime: number | null = null;
 	let loopProgressInterval: ReturnType<typeof setInterval> | null = null;
 	let loopTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -409,24 +416,32 @@
 	// ===== LOOP RECORDING =====
 
 	function startLoopRecording() {
-		if (!recordingCanvasEl) {
-			console.error("Recording canvas not ready for loop");
+		if (!recordingCanvasEl || !stream) {
+			console.error("Recording canvas or stream not ready for loop");
 			return;
 		}
-
-		const canvasStream = recordingCanvasEl.captureStream(30);
-		loopRecordedChunks = [];
 
 		const codec = getSupportedCodec();
 		const options: MediaRecorderOptions = { videoBitsPerSecond: 8000000 };
 		if (codec) options.mimeType = codec.mimeType;
 
-		loopMediaRecorder = new MediaRecorder(canvasStream, options);
-		loopMediaRecorder.ondataavailable = (e) => {
-			if (e.data.size > 0) loopRecordedChunks.push(e.data);
+		// Start composed video recording (from canvas)
+		const canvasStream = recordingCanvasEl.captureStream(30);
+		loopComposedChunks = [];
+		loopComposedRecorder = new MediaRecorder(canvasStream, options);
+		loopComposedRecorder.ondataavailable = (e) => {
+			if (e.data.size > 0) loopComposedChunks.push(e.data);
 		};
+		loopComposedRecorder.start(1000);
 
-		loopMediaRecorder.start(1000);
+		// Start raw webcam recording (from original stream)
+		loopRawChunks = [];
+		loopRawRecorder = new MediaRecorder(stream, options);
+		loopRawRecorder.ondataavailable = (e) => {
+			if (e.data.size > 0) loopRawChunks.push(e.data);
+		};
+		loopRawRecorder.start(1000);
+
 		loopStartTime = Date.now();
 
 		loopProgressInterval = setInterval(() => {
@@ -445,51 +460,84 @@
 	}
 
 	async function onLoopComplete() {
-		if (!loopMediaRecorder) return;
+		if (!loopComposedRecorder || !loopRawRecorder) return;
 
-		loopMediaRecorder.stop();
+		// Stop both recorders
+		loopComposedRecorder.stop();
+		loopRawRecorder.stop();
 
 		if (loopProgressInterval) {
 			clearInterval(loopProgressInterval);
 			loopProgressInterval = null;
 		}
 
+		// Wait for final data from both recorders
 		await new Promise((resolve) => setTimeout(resolve, 300));
 
 		const codec = getSupportedCodec();
 		const blobType = codec?.blobType ?? "video/webm";
-		const blob = new Blob(loopRecordedChunks, { type: blobType });
+		const extension = codec?.extension ?? "webm";
+
+		const composedBlob = new Blob(loopComposedChunks, { type: blobType });
+		const rawBlob = new Blob(loopRawChunks, { type: blobType });
+
+		const loopNumber = compositor.loopCount + 1;
 
 		try {
-			await loopManager.loadLoop(blob);
+			// Auto-save both videos to disk
+			await recordingManager.saveLoop(
+				composedBlob,
+				rawBlob,
+				loopNumber,
+				extension
+			);
+
+			// Load the composed video as the new loop background
+			await loopManager.loadLoop(composedBlob);
 			loopManager.play();
 
 			compositor.loopCount++;
 			compositor.loopProgress = 0;
 
+			// Start next recording if still in loop mode
 			if (compositor.isLooping) {
 				startLoopRecording();
 			}
 		} catch (err) {
-			console.error("Failed to load loop video:", err);
+			console.error("Failed to complete loop:", err);
 			stopLoopMode();
 		}
 	}
 
-	function startLoopMode() {
-		compositor.isLooping = true;
-		compositor.loopProgress = 0;
-		startLoopRecording();
+	async function startLoopMode() {
+		try {
+			// Start a new recording session
+			await recordingManager.startSession();
+
+			compositor.isLooping = true;
+			compositor.loopProgress = 0;
+			startLoopRecording();
+		} catch (err) {
+			console.error("Failed to start loop mode:", err);
+		}
 	}
 
 	function stopLoopMode() {
 		compositor.isLooping = false;
 
-		if (loopMediaRecorder && loopMediaRecorder.state !== "inactive") {
-			loopMediaRecorder.stop();
+		// Stop composed recorder
+		if (loopComposedRecorder && loopComposedRecorder.state !== "inactive") {
+			loopComposedRecorder.stop();
 		}
-		loopMediaRecorder = null;
+		loopComposedRecorder = null;
 
+		// Stop raw recorder
+		if (loopRawRecorder && loopRawRecorder.state !== "inactive") {
+			loopRawRecorder.stop();
+		}
+		loopRawRecorder = null;
+
+		// Clear timers
 		if (loopProgressInterval) {
 			clearInterval(loopProgressInterval);
 			loopProgressInterval = null;
@@ -498,6 +546,9 @@
 			clearTimeout(loopTimeout);
 			loopTimeout = null;
 		}
+
+		// End the recording session
+		recordingManager.endSession();
 
 		compositor.loopProgress = 0;
 	}
@@ -559,12 +610,32 @@
 				</div>
 			</div>
 			<div
-				class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/80 px-4 py-1 rounded-full backdrop-blur">
+				class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/80 px-4 py-1 rounded-full backdrop-blur flex items-center gap-3">
 				<span class="text-white text-sm font-mono">
 					Loop {compositor.loopCount + 1} • {formatTime(
 						(1 - compositor.loopProgress) * compositor.loopDuration
 					)}
 				</span>
+				{#if recordingManager.isSaving}
+					<span class="text-green-400 text-xs animate-pulse">💾 Saving...</span>
+				{/if}
+			</div>
+		</div>
+	{/if}
+
+	<!-- Session Info (visible when session is active) -->
+	{#if recordingManager.sessionPath}
+		<div class="absolute top-14 left-4 z-40">
+			<div class="bg-black/70 px-3 py-2 rounded-lg backdrop-blur text-xs">
+				<div class="text-gray-400">Auto-saving to:</div>
+				<div class="text-green-400 font-mono truncate max-w-xs">
+					{recordingManager.sessionPath}
+				</div>
+				{#if recordingManager.lastSavedLoop > 0}
+					<div class="text-gray-500 mt-1">
+						✓ {recordingManager.lastSavedLoop} loop{recordingManager.lastSavedLoop > 1 ? "s" : ""} saved
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/if}
