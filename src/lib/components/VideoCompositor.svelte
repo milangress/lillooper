@@ -20,11 +20,13 @@
 	let { deviceId }: Props = $props();
 
 	// DOM references
-	let canvasEl = $state<HTMLCanvasElement>();
+	let displayCanvasEl = $state<HTMLCanvasElement>();
+	let recordingCanvasEl = $state<HTMLCanvasElement>();
 	let webcamVideoEl = $state<HTMLVideoElement>();
 
-	// WebGL context
-	let webglContext: WebGLContext | null = null;
+	// WebGL contexts - separate for display and recording
+	let displayContext: WebGLContext | null = null;
+	let recordingContext: WebGLContext | null = null;
 	let stream: MediaStream | null = null;
 
 	// Recording
@@ -61,18 +63,25 @@
 					},
 				});
 
-				if (!webcamVideoEl || !canvasEl) {
-					console.error("Video or canvas element not ready");
+				if (!webcamVideoEl || !displayCanvasEl || !recordingCanvasEl) {
+					console.error("Video or canvas elements not ready");
 					return;
 				}
 
 				webcamVideoEl.srcObject = stream;
 				await webcamVideoEl.play();
 
-				// Initialize WebGL
-				webglContext = initWebGL(canvasEl);
-				if (!webglContext) {
-					console.error("Failed to initialize WebGL");
+				// Initialize WebGL for display canvas
+				displayContext = initWebGL(displayCanvasEl);
+				if (!displayContext) {
+					console.error("Failed to initialize display WebGL");
+					return;
+				}
+
+				// Initialize WebGL for recording canvas
+				recordingContext = initWebGL(recordingCanvasEl);
+				if (!recordingContext) {
+					console.error("Failed to initialize recording WebGL");
 					return;
 				}
 
@@ -90,9 +99,175 @@
 		};
 	});
 
+	// Render "live" mode (full composition) to a WebGL context
+	function renderLiveMode(ctx: WebGLContext, videoEl: HTMLVideoElement) {
+		const { gl, uniforms } = ctx;
+
+		// Clear background
+		const [bgR, bgG, bgB] = hexToRGB(compositor.backgroundColor);
+		gl.clearColor(bgR, bgG, bgB, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		// Enable blending
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+		// ===== RENDER LOOP VIDEO BACKGROUND (if exists) =====
+		const loopVideoEl = loopManager.getVideoElement();
+		if (loopVideoEl && loopManager.isReady()) {
+			gl.useProgram(ctx.loopProgram);
+
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, ctx.loopTexture);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				loopVideoEl
+			);
+			gl.uniform1i(ctx.loopUniforms.texLoc, 1);
+
+			gl.uniform4f(ctx.loopUniforms.uDestRectLoc, 0, 0, 1, 1);
+			gl.uniform4f(ctx.loopUniforms.uSrcRectLoc, 0, 0, 1, 1);
+
+			gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+
+			gl.useProgram(ctx.program);
+		}
+
+		// ===== RENDER LIVE CAMERA LAYERS =====
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, ctx.texture);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			videoEl
+		);
+		gl.uniform1i(uniforms.texLoc, 0);
+
+		const sortedLayers = [...compositor.layers].sort(
+			(a, b) => a.zIndex - b.zIndex
+		);
+		for (const layer of sortedLayers) {
+			if (!layer.visible) continue;
+
+			gl.uniform4f(uniforms.uDestRectLoc, 0, 0, 1, 1);
+			gl.uniform4f(
+				uniforms.uSrcRectLoc,
+				layer.rect.x,
+				layer.rect.y,
+				layer.rect.width,
+				layer.rect.height
+			);
+
+			if (layer.chroma.enabled) {
+				const [r, g, b] = hexToRGB(layer.chroma.color);
+				gl.uniform3f(uniforms.keyColorLoc, r, g, b);
+				gl.uniform1f(uniforms.similarityLoc, layer.chroma.similarity);
+				gl.uniform1f(uniforms.smoothnessLoc, layer.chroma.smoothness);
+				gl.uniform1f(uniforms.spillLoc, layer.chroma.spill);
+				gl.uniform1i(uniforms.keyEnabledLoc, 1);
+			} else {
+				gl.uniform1i(uniforms.keyEnabledLoc, 0);
+			}
+
+			gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+		}
+	}
+
+	// Render "edit" mode (selected layer preview) to a WebGL context
+	function renderEditMode(
+		ctx: WebGLContext,
+		videoEl: HTMLVideoElement,
+		width: number,
+		height: number
+	) {
+		const { gl, uniforms } = ctx;
+
+		// Clear to transparent (so raw video shows through)
+		gl.clearColor(0, 0, 0, 0);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		const selectedLayer = compositor.getSelectedLayer();
+		if (selectedLayer && selectedLayer.visible) {
+			gl.activeTexture(gl.TEXTURE0);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				videoEl
+			);
+			gl.uniform1i(uniforms.texLoc, 0);
+
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+			// Clear layer rect area to black for preview
+			const sx = selectedLayer.rect.x * width;
+			const sy =
+				(1.0 - selectedLayer.rect.y - selectedLayer.rect.height) *
+				height;
+			const sw = selectedLayer.rect.width * width;
+			const sh = selectedLayer.rect.height * height;
+
+			gl.enable(gl.SCISSOR_TEST);
+			gl.scissor(sx, sy, sw, sh);
+			gl.clearColor(0, 0, 0, 1);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			gl.disable(gl.SCISSOR_TEST);
+
+			gl.uniform4f(
+				uniforms.uDestRectLoc,
+				selectedLayer.rect.x,
+				selectedLayer.rect.y,
+				selectedLayer.rect.width,
+				selectedLayer.rect.height
+			);
+			gl.uniform4f(
+				uniforms.uSrcRectLoc,
+				selectedLayer.rect.x,
+				selectedLayer.rect.y,
+				selectedLayer.rect.width,
+				selectedLayer.rect.height
+			);
+
+			if (selectedLayer.chroma.enabled) {
+				const [r, g, b] = hexToRGB(selectedLayer.chroma.color);
+				gl.uniform3f(uniforms.keyColorLoc, r, g, b);
+				gl.uniform1f(
+					uniforms.similarityLoc,
+					selectedLayer.chroma.similarity
+				);
+				gl.uniform1f(
+					uniforms.smoothnessLoc,
+					selectedLayer.chroma.smoothness
+				);
+				gl.uniform1f(uniforms.spillLoc, selectedLayer.chroma.spill);
+				gl.uniform1i(uniforms.keyEnabledLoc, 1);
+			} else {
+				gl.uniform1i(uniforms.keyEnabledLoc, 0);
+			}
+
+			gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+		}
+	}
+
 	function startRenderLoop() {
 		const render = () => {
-			if (!webglContext || !webcamVideoEl || !canvasEl) {
+			if (
+				!displayContext ||
+				!recordingContext ||
+				!webcamVideoEl ||
+				!displayCanvasEl ||
+				!recordingCanvasEl
+			) {
 				animationFrameId = requestAnimationFrame(render);
 				return;
 			}
@@ -102,7 +277,6 @@
 				return;
 			}
 
-			const { gl, uniforms } = webglContext;
 			const width = webcamVideoEl.videoWidth;
 			const height = webcamVideoEl.videoHeight;
 
@@ -111,201 +285,32 @@
 				return;
 			}
 
-			// Set canvas size
-			if (canvasEl.width !== width || canvasEl.height !== height) {
-				canvasEl.width = width;
-				canvasEl.height = height;
-				gl.viewport(0, 0, width, height);
+			// Update canvas sizes if needed
+			if (
+				displayCanvasEl.width !== width ||
+				displayCanvasEl.height !== height
+			) {
+				displayCanvasEl.width = width;
+				displayCanvasEl.height = height;
+				displayContext.gl.viewport(0, 0, width, height);
 
-				// Update state dimensions
+				recordingCanvasEl.width = width;
+				recordingCanvasEl.height = height;
+				recordingContext.gl.viewport(0, 0, width, height);
+
 				compositor.canvasSize = { width, height };
 			}
 
-			// Render Logic based on Mode
-			// When looping, always render live mode (for recording), regardless of UI mode
-			const renderMode = compositor.isLooping ? "live" : compositor.mode;
-			if (renderMode === "live") {
-				// LIVE MODE: Render all layers stretched to full screen
-
-				// Clear background
-				const [bgR, bgG, bgB] = hexToRGB(compositor.backgroundColor);
-				gl.clearColor(bgR, bgG, bgB, 1);
-				gl.clear(gl.COLOR_BUFFER_BIT);
-
-				// Enable blending
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
-				// ===== RENDER LOOP VIDEO BACKGROUND (if exists) =====
-				const loopVideoEl = loopManager.getVideoElement();
-				if (loopVideoEl && loopManager.isReady()) {
-					// Switch to loop program
-					gl.useProgram(webglContext.loopProgram);
-
-					// Upload loop video texture
-					gl.activeTexture(gl.TEXTURE1);
-					gl.bindTexture(gl.TEXTURE_2D, webglContext.loopTexture);
-					gl.texImage2D(
-						gl.TEXTURE_2D,
-						0,
-						gl.RGBA,
-						gl.RGBA,
-						gl.UNSIGNED_BYTE,
-						loopVideoEl
-					);
-					gl.uniform1i(webglContext.loopUniforms.texLoc, 1);
-
-					// Draw full screen
-					gl.uniform4f(webglContext.loopUniforms.uDestRectLoc, 0, 0, 1, 1);
-					gl.uniform4f(webglContext.loopUniforms.uSrcRectLoc, 0, 0, 1, 1);
-
-					gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
-
-					// Switch back to main program
-					gl.useProgram(webglContext.program);
-				}
-
-				// ===== RENDER LIVE CAMERA LAYERS =====
-				// Upload webcam texture
-				gl.activeTexture(gl.TEXTURE0);
-				gl.bindTexture(gl.TEXTURE_2D, webglContext.texture);
-				gl.texImage2D(
-					gl.TEXTURE_2D,
-					0,
-					gl.RGBA,
-					gl.RGBA,
-					gl.UNSIGNED_BYTE,
-					webcamVideoEl
-				);
-				gl.uniform1i(uniforms.texLoc, 0);
-
-				// Sort and Render Layers
-				const sortedLayers = [...compositor.layers].sort(
-					(a, b) => a.zIndex - b.zIndex
-				);
-				for (const layer of sortedLayers) {
-					if (!layer.visible) continue;
-
-					// DEST: Full Screen (0,0,1,1)
-					gl.uniform4f(uniforms.uDestRectLoc, 0, 0, 1, 1);
-
-					// SRC: Layer Crop
-					gl.uniform4f(
-						uniforms.uSrcRectLoc,
-						layer.rect.x,
-						layer.rect.y,
-						layer.rect.width,
-						layer.rect.height
-					);
-
-					// Chroma Settings
-					if (layer.chroma.enabled) {
-						const [r, g, b] = hexToRGB(layer.chroma.color);
-						gl.uniform3f(uniforms.keyColorLoc, r, g, b);
-						gl.uniform1f(
-							uniforms.similarityLoc,
-							layer.chroma.similarity
-						);
-						gl.uniform1f(
-							uniforms.smoothnessLoc,
-							layer.chroma.smoothness
-						);
-						gl.uniform1f(uniforms.spillLoc, layer.chroma.spill);
-						gl.uniform1i(uniforms.keyEnabledLoc, 1);
-					} else {
-						gl.uniform1i(uniforms.keyEnabledLoc, 0);
-					}
-
-					gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
-				}
+			// ===== DISPLAY CANVAS: Render based on mode =====
+			if (compositor.mode === "live") {
+				renderLiveMode(displayContext, webcamVideoEl);
 			} else {
-				// EDIT MODE: Render ONLY selected layer IN PLACE (Preview)
-
-				// Clear to transparent (so raw video shows through)
-				gl.clearColor(0, 0, 0, 0);
-				gl.clear(gl.COLOR_BUFFER_BIT);
-
-				const selectedLayer = compositor.getSelectedLayer();
-				if (selectedLayer && selectedLayer.visible) {
-					// Upload texture
-					gl.activeTexture(gl.TEXTURE0);
-					gl.texImage2D(
-						gl.TEXTURE_2D,
-						0,
-						gl.RGBA,
-						gl.RGBA,
-						gl.UNSIGNED_BYTE,
-						webcamVideoEl
-					);
-					gl.uniform1i(uniforms.texLoc, 0);
-
-					gl.enable(gl.BLEND);
-					gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
-					// Draw Preview: DEST = SRC = Layer Rect
-					// Use same chroma settings
-
-					// Clear Background for the preview to Black so we can see transparency
-					// We use gl.scissor to limit the clear to the layer rect
-					// uDestRect is in 0..1 space, we need pixel space for scissor
-					const sx = selectedLayer.rect.x * width;
-					// Scissor Y is from bottom left
-					const sy =
-						(1.0 -
-							selectedLayer.rect.y -
-							selectedLayer.rect.height) *
-						height;
-					const sw = selectedLayer.rect.width * width;
-					const sh = selectedLayer.rect.height * height;
-
-					gl.enable(gl.SCISSOR_TEST);
-					gl.scissor(sx, sy, sw, sh);
-					gl.clearColor(0, 0, 0, 1); // Black background
-					gl.clear(gl.COLOR_BUFFER_BIT);
-					gl.disable(gl.SCISSOR_TEST);
-
-					// DEST: Layer Rect (In Place)
-					gl.uniform4f(
-						uniforms.uDestRectLoc,
-						selectedLayer.rect.x,
-						selectedLayer.rect.y,
-						selectedLayer.rect.width,
-						selectedLayer.rect.height
-					);
-
-					// SRC: Layer Rect
-					gl.uniform4f(
-						uniforms.uSrcRectLoc,
-						selectedLayer.rect.x,
-						selectedLayer.rect.y,
-						selectedLayer.rect.width,
-						selectedLayer.rect.height
-					);
-
-					// Chroma Settings
-					if (selectedLayer.chroma.enabled) {
-						const [r, g, b] = hexToRGB(selectedLayer.chroma.color);
-						gl.uniform3f(uniforms.keyColorLoc, r, g, b);
-						gl.uniform1f(
-							uniforms.similarityLoc,
-							selectedLayer.chroma.similarity
-						);
-						gl.uniform1f(
-							uniforms.smoothnessLoc,
-							selectedLayer.chroma.smoothness
-						);
-						gl.uniform1f(
-							uniforms.spillLoc,
-							selectedLayer.chroma.spill
-						);
-						gl.uniform1i(uniforms.keyEnabledLoc, 1);
-					} else {
-						gl.uniform1i(uniforms.keyEnabledLoc, 0);
-					}
-
-					gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
-				}
+				renderEditMode(displayContext, webcamVideoEl, width, height);
 			}
+
+			// ===== RECORDING CANVAS: Always render live mode =====
+			// This ensures loop recording always captures the full composition
+			renderLiveMode(recordingContext, webcamVideoEl);
 
 			animationFrameId = requestAnimationFrame(render);
 		};
@@ -338,7 +343,7 @@
 		{ mimeType: "video/webm", extension: "webm", blobType: "video/webm" },
 	];
 
-	let activeCodec = CODEC_PREFERENCES[0]; // Track which codec is in use
+	let activeCodec = CODEC_PREFERENCES[0];
 
 	function getSupportedCodec() {
 		for (const codec of CODEC_PREFERENCES) {
@@ -352,26 +357,20 @@
 	}
 
 	function startRecording() {
-		if (!canvasEl) {
-			console.error("Canvas element not ready for recording");
+		if (!recordingCanvasEl) {
+			console.error("Recording canvas not ready");
 			return;
 		}
-		const stream = canvasEl.captureStream(30);
+		const canvasStream = recordingCanvasEl.captureStream(30);
 		recordedChunks = [];
 
 		const codec = getSupportedCodec();
 		activeCodec = codec ?? CODEC_PREFERENCES[0];
 
-		const options: MediaRecorderOptions = {
-			videoBitsPerSecond: 8000000,
-		};
+		const options: MediaRecorderOptions = { videoBitsPerSecond: 8000000 };
+		if (codec) options.mimeType = codec.mimeType;
 
-		if (codec) {
-			options.mimeType = codec.mimeType;
-		}
-
-		mediaRecorder = new MediaRecorder(stream, options);
-
+		mediaRecorder = new MediaRecorder(canvasStream, options);
 		mediaRecorder.ondataavailable = (e) => {
 			if (e.data.size > 0) recordedChunks.push(e.data);
 		};
@@ -386,7 +385,6 @@
 		mediaRecorder.stop();
 		isRecording = false;
 
-		// Wait for final blob
 		await new Promise((resolve) => setTimeout(resolve, 500));
 
 		const blob = new Blob(recordedChunks, { type: activeCodec.blobType });
@@ -394,10 +392,7 @@
 		try {
 			const filePath = await save({
 				filters: [
-					{
-						name: "Video",
-						extensions: [activeCodec.extension],
-					},
+					{ name: "Video", extensions: [activeCodec.extension] },
 				],
 				defaultPath: `composition_${Date.now()}.${activeCodec.extension}`,
 			});
@@ -411,43 +406,39 @@
 		}
 	}
 
-	// ===== LOOP RECORDING FUNCTIONS =====
+	// ===== LOOP RECORDING =====
 
 	function startLoopRecording() {
-		if (!canvasEl) {
-			console.error("Canvas element not ready for loop recording");
+		if (!recordingCanvasEl) {
+			console.error("Recording canvas not ready for loop");
 			return;
 		}
 
-		const canvasStream = canvasEl.captureStream(30);
+		const canvasStream = recordingCanvasEl.captureStream(30);
 		loopRecordedChunks = [];
 
 		const codec = getSupportedCodec();
-		const options: MediaRecorderOptions = {
-			videoBitsPerSecond: 8000000,
-		};
-		if (codec) {
-			options.mimeType = codec.mimeType;
-		}
+		const options: MediaRecorderOptions = { videoBitsPerSecond: 8000000 };
+		if (codec) options.mimeType = codec.mimeType;
 
 		loopMediaRecorder = new MediaRecorder(canvasStream, options);
-
 		loopMediaRecorder.ondataavailable = (e) => {
 			if (e.data.size > 0) loopRecordedChunks.push(e.data);
 		};
 
-		loopMediaRecorder.start(1000); // Request data every second for smoother handling
+		loopMediaRecorder.start(1000);
 		loopStartTime = Date.now();
 
-		// Update progress every 100ms
 		loopProgressInterval = setInterval(() => {
 			if (loopStartTime) {
 				const elapsed = Date.now() - loopStartTime;
-				compositor.loopProgress = Math.min(elapsed / compositor.loopDuration, 1);
+				compositor.loopProgress = Math.min(
+					elapsed / compositor.loopDuration,
+					1
+				);
 			}
 		}, 100);
 
-		// Set timeout for loop completion
 		loopTimeout = setTimeout(() => {
 			onLoopComplete();
 		}, compositor.loopDuration);
@@ -456,33 +447,26 @@
 	async function onLoopComplete() {
 		if (!loopMediaRecorder) return;
 
-		// Stop current recording
 		loopMediaRecorder.stop();
 
-		// Clear progress interval
 		if (loopProgressInterval) {
 			clearInterval(loopProgressInterval);
 			loopProgressInterval = null;
 		}
 
-		// Wait for final data
 		await new Promise((resolve) => setTimeout(resolve, 300));
 
-		// Create blob from recorded chunks
 		const codec = getSupportedCodec();
 		const blobType = codec?.blobType ?? "video/webm";
 		const blob = new Blob(loopRecordedChunks, { type: blobType });
 
 		try {
-			// Load the recorded video as the new loop background
 			await loopManager.loadLoop(blob);
 			loopManager.play();
 
-			// Increment loop count
 			compositor.loopCount++;
 			compositor.loopProgress = 0;
 
-			// Start next recording immediately (if still in loop mode)
 			if (compositor.isLooping) {
 				startLoopRecording();
 			}
@@ -493,25 +477,19 @@
 	}
 
 	function startLoopMode() {
-		// Switch to live mode for looping
-		compositor.mode = "live";
 		compositor.isLooping = true;
 		compositor.loopProgress = 0;
-
-		// Start first loop recording
 		startLoopRecording();
 	}
 
 	function stopLoopMode() {
 		compositor.isLooping = false;
 
-		// Stop current loop recording
 		if (loopMediaRecorder && loopMediaRecorder.state !== "inactive") {
 			loopMediaRecorder.stop();
 		}
 		loopMediaRecorder = null;
 
-		// Clear timers
 		if (loopProgressInterval) {
 			clearInterval(loopProgressInterval);
 			loopProgressInterval = null;
@@ -549,20 +527,25 @@
 		playsinline
 		autoplay></video>
 
-	<!-- WebGL Canvas (Visible only in Live Mode, but always rendering for recorder) -->
-	<!-- We use opacity-0 instead of hidden to ensure it keeps rendering for the recorder -->
+	<!-- Display Canvas (Shows based on mode) -->
 	<canvas
-		bind:this={canvasEl}
-		class="absolute inset-0 h-full w-full object-contain transition-opacity duration-300 pointer-events-none"
-		class:opacity-100={true}></canvas>
+		bind:this={displayCanvasEl}
+		class="absolute inset-0 h-full w-full object-contain pointer-events-none"
+	></canvas>
+
+	<!-- Recording Canvas (Hidden, always renders live mode for recording) -->
+	<canvas
+		bind:this={recordingCanvasEl}
+		class="absolute inset-0 h-full w-full object-contain pointer-events-none opacity-0"
+	></canvas>
 
 	<!-- Editor Overlay (Visible only in Edit Mode) -->
 	{#if compositor.mode === "edit"}
 		<LayerEditor videoElement={webcamVideoEl} />
 	{/if}
 
-	<!-- Properties Panel (Visible in Edit Mode, or during looping for adjustments) -->
-	{#if compositor.mode === "edit" || compositor.isLooping}
+	<!-- Properties Panel (Visible only in Edit Mode) -->
+	{#if compositor.mode === "edit"}
 		<LayerProperties />
 	{/if}
 
@@ -575,16 +558,20 @@
 					style="width: {compositor.loopProgress * 100}%">
 				</div>
 			</div>
-			<div class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/80 px-4 py-1 rounded-full backdrop-blur">
+			<div
+				class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/80 px-4 py-1 rounded-full backdrop-blur">
 				<span class="text-white text-sm font-mono">
-					Loop {compositor.loopCount + 1} • {formatTime((1 - compositor.loopProgress) * compositor.loopDuration)}
+					Loop {compositor.loopCount + 1} • {formatTime(
+						(1 - compositor.loopProgress) * compositor.loopDuration
+					)}
 				</span>
 			</div>
 		</div>
 	{/if}
 
 	<!-- Mode Toggle & Controls -->
-	<div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-50 flex gap-4 items-center">
+	<div
+		class="absolute bottom-8 left-1/2 -translate-x-1/2 z-50 flex gap-4 items-center">
 		<!-- Mode Toggle -->
 		<div class="flex rounded-lg bg-black/80 p-1 backdrop-blur">
 			<Button
