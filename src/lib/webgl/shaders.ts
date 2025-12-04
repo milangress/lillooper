@@ -65,3 +65,15 @@ void main(void) {
   gl_FragColor = ProcessChromaKey(vTexCoord);
 }
 `;
+
+// Simple passthrough fragment shader for loop video (no chroma key)
+export const loopFragmentShaderSource = `
+precision mediump float;
+
+uniform sampler2D tex;
+varying vec2 vTexCoord;
+
+void main(void) {
+  gl_FragColor = texture2D(tex, vTexCoord);
+}
+`;

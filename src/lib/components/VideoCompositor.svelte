@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from "$lib/components/ui/button";
 	import { compositor } from "$lib/compositor-state.svelte";
+	import { loopManager } from "$lib/loop-manager.svelte";
 	import {
 		hexToRGB,
 		initWebGL,
@@ -31,6 +32,21 @@
 	let recordedChunks: Blob[] = [];
 	let isRecording = $state(false);
 	let animationFrameId: number | null = null;
+
+	// Loop recording
+	let loopMediaRecorder: MediaRecorder | null = null;
+	let loopRecordedChunks: Blob[] = [];
+	let loopStartTime: number | null = null;
+	let loopProgressInterval: ReturnType<typeof setInterval> | null = null;
+	let loopTimeout: ReturnType<typeof setTimeout> | null = null;
+
+	// Format milliseconds to MM:SS
+	function formatTime(ms: number): string {
+		const totalSeconds = Math.ceil(ms / 1000);
+		const minutes = Math.floor(totalSeconds / 60);
+		const seconds = totalSeconds % 60;
+		return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+	}
 
 	// Initialize camera and WebGL
 	$effect(() => {
@@ -114,8 +130,43 @@
 				gl.clearColor(bgR, bgG, bgB, 1);
 				gl.clear(gl.COLOR_BUFFER_BIT);
 
-				// Upload texture
+				// Enable blending
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+				// ===== RENDER LOOP VIDEO BACKGROUND (if exists) =====
+				const loopVideoEl = loopManager.getVideoElement();
+				if (loopVideoEl && loopManager.isReady()) {
+					// Switch to loop program
+					gl.useProgram(webglContext.loopProgram);
+
+					// Upload loop video texture
+					gl.activeTexture(gl.TEXTURE1);
+					gl.bindTexture(gl.TEXTURE_2D, webglContext.loopTexture);
+					gl.texImage2D(
+						gl.TEXTURE_2D,
+						0,
+						gl.RGBA,
+						gl.RGBA,
+						gl.UNSIGNED_BYTE,
+						loopVideoEl
+					);
+					gl.uniform1i(webglContext.loopUniforms.texLoc, 1);
+
+					// Draw full screen
+					gl.uniform4f(webglContext.loopUniforms.uDestRectLoc, 0, 0, 1, 1);
+					gl.uniform4f(webglContext.loopUniforms.uSrcRectLoc, 0, 0, 1, 1);
+
+					gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+
+					// Switch back to main program
+					gl.useProgram(webglContext.program);
+				}
+
+				// ===== RENDER LIVE CAMERA LAYERS =====
+				// Upload webcam texture
 				gl.activeTexture(gl.TEXTURE0);
+				gl.bindTexture(gl.TEXTURE_2D, webglContext.texture);
 				gl.texImage2D(
 					gl.TEXTURE_2D,
 					0,
@@ -125,10 +176,6 @@
 					webcamVideoEl
 				);
 				gl.uniform1i(uniforms.texLoc, 0);
-
-				// Enable blending
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
 				// Sort and Render Layers
 				const sortedLayers = [...compositor.layers].sort(
@@ -362,9 +409,129 @@
 		}
 	}
 
+	// ===== LOOP RECORDING FUNCTIONS =====
+
+	function startLoopRecording() {
+		if (!canvasEl) {
+			console.error("Canvas element not ready for loop recording");
+			return;
+		}
+
+		const canvasStream = canvasEl.captureStream(30);
+		loopRecordedChunks = [];
+
+		const codec = getSupportedCodec();
+		const options: MediaRecorderOptions = {
+			videoBitsPerSecond: 8000000,
+		};
+		if (codec) {
+			options.mimeType = codec.mimeType;
+		}
+
+		loopMediaRecorder = new MediaRecorder(canvasStream, options);
+
+		loopMediaRecorder.ondataavailable = (e) => {
+			if (e.data.size > 0) loopRecordedChunks.push(e.data);
+		};
+
+		loopMediaRecorder.start(1000); // Request data every second for smoother handling
+		loopStartTime = Date.now();
+
+		// Update progress every 100ms
+		loopProgressInterval = setInterval(() => {
+			if (loopStartTime) {
+				const elapsed = Date.now() - loopStartTime;
+				compositor.loopProgress = Math.min(elapsed / compositor.loopDuration, 1);
+			}
+		}, 100);
+
+		// Set timeout for loop completion
+		loopTimeout = setTimeout(() => {
+			onLoopComplete();
+		}, compositor.loopDuration);
+	}
+
+	async function onLoopComplete() {
+		if (!loopMediaRecorder) return;
+
+		// Stop current recording
+		loopMediaRecorder.stop();
+
+		// Clear progress interval
+		if (loopProgressInterval) {
+			clearInterval(loopProgressInterval);
+			loopProgressInterval = null;
+		}
+
+		// Wait for final data
+		await new Promise((resolve) => setTimeout(resolve, 300));
+
+		// Create blob from recorded chunks
+		const codec = getSupportedCodec();
+		const blobType = codec?.blobType ?? "video/webm";
+		const blob = new Blob(loopRecordedChunks, { type: blobType });
+
+		try {
+			// Load the recorded video as the new loop background
+			await loopManager.loadLoop(blob);
+			loopManager.play();
+
+			// Increment loop count
+			compositor.loopCount++;
+			compositor.loopProgress = 0;
+
+			// Start next recording immediately (if still in loop mode)
+			if (compositor.isLooping) {
+				startLoopRecording();
+			}
+		} catch (err) {
+			console.error("Failed to load loop video:", err);
+			stopLoopMode();
+		}
+	}
+
+	function startLoopMode() {
+		// Switch to live mode for looping
+		compositor.mode = "live";
+		compositor.isLooping = true;
+		compositor.loopProgress = 0;
+
+		// Start first loop recording
+		startLoopRecording();
+	}
+
+	function stopLoopMode() {
+		compositor.isLooping = false;
+
+		// Stop current loop recording
+		if (loopMediaRecorder && loopMediaRecorder.state !== "inactive") {
+			loopMediaRecorder.stop();
+		}
+		loopMediaRecorder = null;
+
+		// Clear timers
+		if (loopProgressInterval) {
+			clearInterval(loopProgressInterval);
+			loopProgressInterval = null;
+		}
+		if (loopTimeout) {
+			clearTimeout(loopTimeout);
+			loopTimeout = null;
+		}
+
+		compositor.loopProgress = 0;
+	}
+
+	function clearLoops() {
+		loopManager.clear();
+		compositor.loopCount = 0;
+	}
+
 	function cleanup() {
 		if (animationFrameId) cancelAnimationFrame(animationFrameId);
 		if (stream) stream.getTracks().forEach((t) => t.stop());
+		stopLoopMode();
+		loopManager.destroy();
 	}
 
 	onDestroy(cleanup);
@@ -397,14 +564,32 @@
 		<LayerProperties />
 	{/if}
 
+	<!-- Loop Progress Bar (visible when looping) -->
+	{#if compositor.isLooping}
+		<div class="absolute top-0 left-0 right-0 z-50">
+			<div class="h-2 bg-black/50">
+				<div
+					class="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-100"
+					style="width: {compositor.loopProgress * 100}%">
+				</div>
+			</div>
+			<div class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/80 px-4 py-1 rounded-full backdrop-blur">
+				<span class="text-white text-sm font-mono">
+					Loop {compositor.loopCount + 1} • {formatTime((1 - compositor.loopProgress) * compositor.loopDuration)}
+				</span>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Mode Toggle & Controls -->
-	<div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-50 flex gap-4">
+	<div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-50 flex gap-4 items-center">
 		<!-- Mode Toggle -->
 		<div class="flex rounded-lg bg-black/80 p-1 backdrop-blur">
 			<Button
 				variant={compositor.mode === "edit" ? "default" : "ghost"}
 				size="sm"
-				onclick={() => (compositor.mode = "edit")}>
+				onclick={() => (compositor.mode = "edit")}
+				disabled={compositor.isLooping}>
 				Editor
 			</Button>
 			<Button
@@ -413,6 +598,34 @@
 				onclick={() => (compositor.mode = "live")}>
 				Live Preview
 			</Button>
+		</div>
+
+		<!-- Loop Controls -->
+		<div class="flex rounded-lg bg-black/80 p-1 backdrop-blur gap-1">
+			{#if !compositor.isLooping}
+				<Button
+					onclick={startLoopMode}
+					size="sm"
+					class="bg-purple-600 hover:bg-purple-700">
+					Start Loop
+				</Button>
+			{:else}
+				<Button
+					onclick={stopLoopMode}
+					size="sm"
+					class="animate-pulse bg-purple-600 hover:bg-purple-700">
+					Stop Loop
+				</Button>
+			{/if}
+			{#if loopManager.hasLoopVideo}
+				<Button
+					onclick={clearLoops}
+					size="sm"
+					variant="destructive"
+					disabled={compositor.isLooping}>
+					Clear
+				</Button>
+			{/if}
 		</div>
 
 		<!-- Recording Controls -->

@@ -1,4 +1,8 @@
-import { fragmentShaderSource, vertexShaderSource } from "./shaders";
+import {
+	fragmentShaderSource,
+	loopFragmentShaderSource,
+	vertexShaderSource,
+} from "./shaders";
 
 export interface WebGLContext {
 	gl: WebGLRenderingContext;
@@ -14,6 +18,14 @@ export interface WebGLContext {
 		keyEnabledLoc: WebGLUniformLocation;
 	};
 	texture: WebGLTexture;
+	// Loop video support
+	loopProgram: WebGLProgram;
+	loopUniforms: {
+		texLoc: WebGLUniformLocation;
+		uSrcRectLoc: WebGLUniformLocation;
+		uDestRectLoc: WebGLUniformLocation;
+	};
+	loopTexture: WebGLTexture;
 }
 
 export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
@@ -131,6 +143,84 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 		console.error("Failed to get uniform locations");
 	}
 
+	// ===== Loop Video Program Setup =====
+	// Reuse the same vertex shader
+	const loopVs = gl.createShader(gl.VERTEX_SHADER);
+	if (!loopVs) {
+		console.error("Failed to create loop vertex shader");
+		return null;
+	}
+	gl.shaderSource(loopVs, vertexShaderSource);
+	gl.compileShader(loopVs);
+
+	if (!gl.getShaderParameter(loopVs, gl.COMPILE_STATUS)) {
+		console.error(
+			"Loop vertex shader compilation error:",
+			gl.getShaderInfoLog(loopVs)
+		);
+		return null;
+	}
+
+	// Create loop fragment shader (simple passthrough)
+	const loopFs = gl.createShader(gl.FRAGMENT_SHADER);
+	if (!loopFs) {
+		console.error("Failed to create loop fragment shader");
+		return null;
+	}
+	gl.shaderSource(loopFs, loopFragmentShaderSource);
+	gl.compileShader(loopFs);
+
+	if (!gl.getShaderParameter(loopFs, gl.COMPILE_STATUS)) {
+		console.error(
+			"Loop fragment shader compilation error:",
+			gl.getShaderInfoLog(loopFs)
+		);
+		return null;
+	}
+
+	// Create and link loop program
+	const loopProg = gl.createProgram();
+	if (!loopProg) {
+		console.error("Failed to create loop program");
+		return null;
+	}
+	gl.attachShader(loopProg, loopVs);
+	gl.attachShader(loopProg, loopFs);
+	gl.linkProgram(loopProg);
+
+	if (!gl.getProgramParameter(loopProg, gl.LINK_STATUS)) {
+		console.error(
+			"Loop program linking error:",
+			gl.getProgramInfoLog(loopProg)
+		);
+		return null;
+	}
+
+	// Get loop uniform locations
+	const loopTexLoc = gl.getUniformLocation(loopProg, "tex");
+	const loopSrcRectLoc = gl.getUniformLocation(loopProg, "uSrcRect");
+	const loopDestRectLoc = gl.getUniformLocation(loopProg, "uDestRect");
+
+	if (!loopTexLoc || !loopSrcRectLoc || !loopDestRectLoc) {
+		console.error("Failed to get loop uniform locations");
+	}
+
+	// Create loop texture
+	const loopTex = gl.createTexture();
+	if (!loopTex) {
+		console.error("Failed to create loop texture");
+		return null;
+	}
+	gl.activeTexture(gl.TEXTURE1);
+	gl.bindTexture(gl.TEXTURE_2D, loopTex);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+	// Switch back to main program
+	gl.useProgram(prog);
+
 	return {
 		gl,
 		program: prog,
@@ -145,6 +235,13 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			keyEnabledLoc: keyEnabledLoc!,
 		},
 		texture: tex,
+		loopProgram: loopProg,
+		loopUniforms: {
+			texLoc: loopTexLoc!,
+			uSrcRectLoc: loopSrcRectLoc!,
+			uDestRectLoc: loopDestRectLoc!,
+		},
+		loopTexture: loopTex,
 	};
 }
 

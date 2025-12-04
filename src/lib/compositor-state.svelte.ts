@@ -29,6 +29,12 @@ export class CompositorState {
 	backgroundColor = $state("#000000"); // Default black background
 	mode = $state<"edit" | "live">("edit");
 
+	// Loop state
+	isLooping = $state(false);
+	loopProgress = $state(0); // 0-1 progress through current loop
+	loopCount = $state(0); // Number of completed loops
+	readonly loopDuration = 210000; // 3:30 in milliseconds
+
 	constructor() {
 		// Start with one full-screen layer? No, start empty per user request.
 	}
