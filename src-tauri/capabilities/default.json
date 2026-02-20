@@ -9,6 +9,7 @@
 		"dialog:allow-open",
 		"dialog:allow-save",
 		"core:path:allow-join",
+		"core:path:allow-resolve-directory",
 		"fs:allow-write-file",
 		"fs:allow-exists",
 		"fs:allow-mkdir",
