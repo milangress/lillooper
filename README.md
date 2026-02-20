@@ -1,8 +1,6 @@
-<div align="center">
-  <img src="src-tauri/icons/128x128@2x.png" alt="lil_looper icon" width="64"/>
-</div>
-
 # lil_looper (Video Compositor)
+
+![lil_looper icon](src-tauri/icons/128x128.png)
 
 A real-time video compositing and looping tool for workshops, creative performance, and stop-motion experimentation.
 
@@ -12,23 +10,11 @@ A real-time video compositing and looping tool for workshops, creative performan
 
 The app is designed for "multi-exposure" or "video collage" effects from a single live source, and features a powerful **Loop Mode** that automatically records and stacks loops into a continuous background.
 
-<p align="center">
-  <img src="docs/img/photo_screen.jpg" alt="Screen" />
-  <br>
-  <em>Workshop: Holding space for defying gravity, Sandberg Institut 2025</em>
-</p>
+![Screen](docs/img/photo_screen.jpg)
+*Workshop: Holding space for defying gravity, Sandberg Institut 2025*
 
-<p align="center">
-  <img src="docs/img/photo_gloves.jpg" alt="Gloves" />
-  <br>
-  <em>Workshop: Holding space for defying gravity, Sandberg Institut 2025</em>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot_1.png" alt="Screenshot 1" width="32%" />
-  <img src="docs/img/screenshot_2.png" alt="Screenshot 2" width="32%" />
-  <img src="docs/img/screenshot_3.png" alt="Screenshot 3" width="32%" />
-</p>
+![Gloves](docs/img/photo_gloves.jpg)
+*Workshop: Holding space for defying gravity, Sandberg Institut 2025*
 
 ## Features
 
@@ -38,13 +24,16 @@ The app is designed for "multi-exposure" or "video collage" effects from a singl
 * **Loop Mode**:
   * **Auto-Rec**: Records 3:30 loops automatically.
   * **Stacking**: Previous loops are used as the background for the current performance.
-  * **Auto-Save**: Both raw and composed loops are saved to `~/Videos/lillooper/[timestamp]/` for every session.
+  * **Auto-Save**: Both raw and composed loops are saved to the **`~/Videos/lillooper/[timestamp]/`** directory for every session.
 * **Real-Time Preview**:
   * **Editor Mode**: See the raw feed with an overlay of the keyed result in-place.
   * **Live Mode**: See the final full-screen composition.
 * **Color Picking**: `Shift + Click` on the video to instantly set the chroma key color for the selected layer.
 * **Recording**: Capture the live composition to a high-quality MP4 or WebM video file.
 * **Merge Loops**: Built-in tool to concatenate all saved loops from a session into one continuous video file.
+
+> [!NOTE]
+> All recordings, loops, and raw footage are automatically saved to your **`~/Videos/lillooper/[timestamp]/`** directory
 
 ## Usage
 
@@ -74,13 +63,19 @@ The app is designed for "multi-exposure" or "video collage" effects from a singl
 * Click **"Start Loop"** to begin a session.
 * The app will record 3:30 loops. When a loop completes, it automatically becomes the new background.
 * Switch to **Live Preview** to see the full composition.
-* All loops are saved automatically to `~/Videos/lillooper/[timestamp]/`.
+* All loops are saved automatically to the **`~/Videos/lillooper/[timestamp]/`** directory.
 
 ### 5. Exporting
 
 * **Manual Record**: Click **Record** at any time to capture the current live output.
 * **Merge Session**: Use **"📦 Merge Loops"** to select a session folder and create a single continuous video of all your loops.
   * *Note: Requires `ffmpeg` installed on your system.*
+
+## Screenshots
+
+![Screenshot 1](docs/img/screenshot_1.png)
+![Screenshot 2](docs/img/screenshot_2.png)
+![Screenshot 3](docs/img/screenshot_3.png)
 
 ## Development
 
