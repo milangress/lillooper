@@ -42,8 +42,30 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	console.log("WebGL context created successfully");
 
+	let vs: WebGLShader | null = null;
+	let fs: WebGLShader | null = null;
+	let prog: WebGLProgram | null = null;
+	let vb: WebGLBuffer | null = null;
+	let tex: WebGLTexture | null = null;
+	let loopVs: WebGLShader | null = null;
+	let loopFs: WebGLShader | null = null;
+	let loopProg: WebGLProgram | null = null;
+	let loopTex: WebGLTexture | null = null;
+
+	const cleanup = () => {
+		if (vs) gl.deleteShader(vs);
+		if (fs) gl.deleteShader(fs);
+		if (prog) gl.deleteProgram(prog);
+		if (vb) gl.deleteBuffer(vb);
+		if (tex) gl.deleteTexture(tex);
+		if (loopVs) gl.deleteShader(loopVs);
+		if (loopFs) gl.deleteShader(loopFs);
+		if (loopProg) gl.deleteProgram(loopProg);
+		if (loopTex) gl.deleteTexture(loopTex);
+	};
+
 	// Create and compile vertex shader
-	const vs = gl.createShader(gl.VERTEX_SHADER);
+	vs = gl.createShader(gl.VERTEX_SHADER);
 	if (!vs) {
 		console.error("Failed to create vertex shader");
 		return null;
@@ -56,13 +78,15 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			"Vertex shader compilation error:",
 			gl.getShaderInfoLog(vs)
 		);
+		cleanup();
 		return null;
 	}
 
 	// Create and compile fragment shader
-	const fs = gl.createShader(gl.FRAGMENT_SHADER);
+	fs = gl.createShader(gl.FRAGMENT_SHADER);
 	if (!fs) {
 		console.error("Failed to create fragment shader");
+		cleanup();
 		return null;
 	}
 	gl.shaderSource(fs, fragmentShaderSource);
@@ -73,13 +97,15 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			"Fragment shader compilation error:",
 			gl.getShaderInfoLog(fs)
 		);
+		cleanup();
 		return null;
 	}
 
 	// Create and link program
-	const prog = gl.createProgram();
+	prog = gl.createProgram();
 	if (!prog) {
 		console.error("Failed to create program");
+		cleanup();
 		return null;
 	}
 	gl.attachShader(prog, vs);
@@ -88,13 +114,19 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
 		console.error("Program linking error:", gl.getProgramInfoLog(prog));
+		cleanup();
 		return null;
 	}
 
 	gl.useProgram(prog);
 
 	// Set up vertex buffer (0..1 unit quad)
-	const vb = gl.createBuffer();
+	vb = gl.createBuffer();
+	if (!vb) {
+		console.error("Failed to create vertex buffer");
+		cleanup();
+		return null;
+	}
 	gl.bindBuffer(gl.ARRAY_BUFFER, vb);
 	// Triangle Fan: 0,0 -> 1,0 -> 1,1 -> 0,1
 	gl.bufferData(
@@ -104,14 +136,20 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 	);
 
 	const coordLoc = gl.getAttribLocation(prog, "aPos");
+	if (coordLoc === -1) {
+		console.error("Failed to get attribute location for aPos");
+		cleanup();
+		return null;
+	}
 	gl.vertexAttribPointer(coordLoc, 2, gl.FLOAT, false, 0, 0);
 	gl.enableVertexAttribArray(coordLoc);
 
 	// Set up texture
 	gl.activeTexture(gl.TEXTURE0);
-	const tex = gl.createTexture();
+	tex = gl.createTexture();
 	if (!tex) {
 		console.error("Failed to create texture");
+		cleanup();
 		return null;
 	}
 	gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -141,14 +179,16 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 		!keyEnabledLoc
 	) {
 		console.error("Failed to get uniform locations");
+		cleanup();
 		return null;
 	}
 
 	// ===== Loop Video Program Setup =====
 	// Reuse the same vertex shader
-	const loopVs = gl.createShader(gl.VERTEX_SHADER);
+	loopVs = gl.createShader(gl.VERTEX_SHADER);
 	if (!loopVs) {
 		console.error("Failed to create loop vertex shader");
+		cleanup();
 		return null;
 	}
 	gl.shaderSource(loopVs, vertexShaderSource);
@@ -159,13 +199,15 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			"Loop vertex shader compilation error:",
 			gl.getShaderInfoLog(loopVs)
 		);
+		cleanup();
 		return null;
 	}
 
 	// Create loop fragment shader (simple passthrough)
-	const loopFs = gl.createShader(gl.FRAGMENT_SHADER);
+	loopFs = gl.createShader(gl.FRAGMENT_SHADER);
 	if (!loopFs) {
 		console.error("Failed to create loop fragment shader");
+		cleanup();
 		return null;
 	}
 	gl.shaderSource(loopFs, loopFragmentShaderSource);
@@ -176,13 +218,15 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			"Loop fragment shader compilation error:",
 			gl.getShaderInfoLog(loopFs)
 		);
+		cleanup();
 		return null;
 	}
 
 	// Create and link loop program
-	const loopProg = gl.createProgram();
+	loopProg = gl.createProgram();
 	if (!loopProg) {
 		console.error("Failed to create loop program");
+		cleanup();
 		return null;
 	}
 	gl.attachShader(loopProg, loopVs);
@@ -194,11 +238,17 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 			"Loop program linking error:",
 			gl.getProgramInfoLog(loopProg)
 		);
+		cleanup();
 		return null;
 	}
 
 	// Set up vertex attribute for loop program
 	const loopCoordLoc = gl.getAttribLocation(loopProg, "aPos");
+	if (loopCoordLoc === -1) {
+		console.error("Failed to get loop attribute location for aPos");
+		cleanup();
+		return null;
+	}
 	gl.vertexAttribPointer(loopCoordLoc, 2, gl.FLOAT, false, 0, 0);
 	gl.enableVertexAttribArray(loopCoordLoc);
 
@@ -209,13 +259,15 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	if (!loopTexLoc || !loopSrcRectLoc || !loopDestRectLoc) {
 		console.error("Failed to get loop uniform locations");
+		cleanup();
 		return null;
 	}
 
 	// Create loop texture
-	const loopTex = gl.createTexture();
+	loopTex = gl.createTexture();
 	if (!loopTex) {
 		console.error("Failed to create loop texture");
+		cleanup();
 		return null;
 	}
 	gl.activeTexture(gl.TEXTURE1);
