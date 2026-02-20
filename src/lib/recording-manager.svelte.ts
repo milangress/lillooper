@@ -78,8 +78,7 @@ class RecordingManager {
 		extension: string
 	): Promise<void> {
 		if (!this.sessionDir) {
-			console.error("No active session");
-			return;
+			throw new Error("No active session");
 		}
 
 		this.isSaving = true;
@@ -102,6 +101,10 @@ class RecordingManager {
 			);
 			const rawBuffer = await rawBlob.arrayBuffer();
 			await writeFile(rawPath, new Uint8Array(rawBuffer));
+
+			if (this.currentSession) {
+				this.currentSession.loopCount++;
+			}
 
 			this.lastSavedLoop = loopNumber;
 			console.log(`Saved loop ${loopNumber} to ${this.sessionDir}`);

@@ -141,6 +141,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 		!keyEnabledLoc
 	) {
 		console.error("Failed to get uniform locations");
+		return null;
 	}
 
 	// ===== Loop Video Program Setup =====
@@ -196,6 +197,11 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 		return null;
 	}
 
+	// Set up vertex attribute for loop program
+	const loopCoordLoc = gl.getAttribLocation(loopProg, "aPos");
+	gl.vertexAttribPointer(loopCoordLoc, 2, gl.FLOAT, false, 0, 0);
+	gl.enableVertexAttribArray(loopCoordLoc);
+
 	// Get loop uniform locations
 	const loopTexLoc = gl.getUniformLocation(loopProg, "tex");
 	const loopSrcRectLoc = gl.getUniformLocation(loopProg, "uSrcRect");
@@ -203,6 +209,7 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 
 	if (!loopTexLoc || !loopSrcRectLoc || !loopDestRectLoc) {
 		console.error("Failed to get loop uniform locations");
+		return null;
 	}
 
 	// Create loop texture
@@ -225,21 +232,21 @@ export function initWebGL(canvas: HTMLCanvasElement): WebGLContext | null {
 		gl,
 		program: prog,
 		uniforms: {
-			texLoc: texLoc!,
-			uSrcRectLoc: uSrcRectLoc!,
-			uDestRectLoc: uDestRectLoc!,
-			keyColorLoc: keyColorLoc!,
-			similarityLoc: similarityLoc!,
-			smoothnessLoc: smoothnessLoc!,
-			spillLoc: spillLoc!,
-			keyEnabledLoc: keyEnabledLoc!,
+			texLoc,
+			uSrcRectLoc,
+			uDestRectLoc,
+			keyColorLoc,
+			similarityLoc,
+			smoothnessLoc,
+			spillLoc,
+			keyEnabledLoc,
 		},
 		texture: tex,
 		loopProgram: loopProg,
 		loopUniforms: {
-			texLoc: loopTexLoc!,
-			uSrcRectLoc: loopSrcRectLoc!,
-			uDestRectLoc: loopDestRectLoc!,
+			texLoc: loopTexLoc,
+			uSrcRectLoc: loopSrcRectLoc,
+			uDestRectLoc: loopDestRectLoc,
 		},
 		loopTexture: loopTex,
 	};

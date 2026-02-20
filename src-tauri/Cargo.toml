@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "A desktop application for looping greenscreen video."
 authors = ["Milan Gress"]
 license = "MIT"
-repository = "milangress/lil_looper"
+repository = "https://github.com/milangress/lil_looper"
 edition = "2021"
 rust-version = "1.77.2"
 
