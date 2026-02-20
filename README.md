@@ -1,23 +1,28 @@
 # lil_looper (Video Compositor)
 
-A real-time video compositing tool for workshops and creative performance.
+A real-time video compositing and looping tool for workshops, creative performance, and stop-motion experimentation.
 
 ## Overview
 
 **lil_looper** allows you to take a single camera feed (e.g., an overhead camera), define multiple "crop" regions, and composite them into a single full-screen video output with independent chroma key settings per layer.
 
-This creates a "multi-exposure" or "video collage" effect from a single live source.
+The app is designed for "multi-exposure" or "video collage" effects from a single live source, and features a powerful **Loop Mode** that automatically records and stacks loops into a continuous background.
 
 ## Features
 
 * **Live Layer Editor**: Draw crop regions directly on the camera feed.
 * **Multi-Layer Compositing**: Each crop is stretched to fill the screen and layered on top of others.
 * **Independent Chroma Key**: Configure greenscreen settings (Color, Similarity, Smoothness, Spill) for each layer individually.
+* **Loop Mode**:
+  * **Auto-Rec**: Records 3:30 loops automatically.
+  * **Stacking**: Previous loops are used as the background for the current performance.
+  * **Auto-Save**: Both raw and composed loops are saved to your `Videos/lillooper` directory for every session.
 * **Real-Time Preview**:
   * **Editor Mode**: See the raw feed with an overlay of the keyed result in-place.
   * **Live Mode**: See the final full-screen composition.
 * **Color Picking**: `Shift + Click` on the video to instantly set the chroma key color for the selected layer.
-* **Recording**: Capture the live composition to a high-quality WebM video file.
+* **Recording**: Capture the live composition to a high-quality MP4 or WebM video file.
+* **Merge Loops**: Built-in tool to concatenate all saved loops from a session into one continuous video file.
 
 ## Usage
 
@@ -42,16 +47,18 @@ This creates a "multi-exposure" or "video collage" effect from a single live sou
   * **Spill**: Desaturation of color fringe.
 * **Preview**: In Editor Mode, the selected layer shows a "black background" preview so you can clearly see the transparency effect.
 
-### 4. Perform (Live Mode)
+### 4. Loop Mode (Performance)
 
-* Click **"Live Preview"** to switch to the full-screen composition.
-* All your cropped layers are now stretched to fill the screen and stacked.
-* Interact with the physical objects under the camera to create the visual performance.
+* Click **"Start Loop"** to begin a session.
+* The app will record 3.5-minute loops. When a loop completes, it automatically becomes the new background.
+* Switch to **Live Preview** to see the full composition.
+* All loops are saved automatically in timestamped folders within your `Videos` directory.
 
-### 5. Record
+### 5. Exporting
 
-* Click **Record** to start capturing.
-* Click **Stop** to save the video file to your computer.
+* **Manual Record**: Click **Record** at any time to capture the current live output.
+* **Merge Session**: Use **"📦 Merge Loops"** to select a session folder and create a single continuous video of all your loops.
+  * *Note: Requires `ffmpeg` installed on your system.*
 
 ## Development
 
@@ -68,9 +75,10 @@ bun run tauri build
 
 ## Tech Stack
 
-* **Framework**: Tauri 2 + Svelte 5
+* **Framework**: Tauri 2 + Svelte 5 (Runes)
 * **Rendering**: WebGL (Custom Shader)
-* **Styling**: Tailwind CSS + Shadcn-Svelte
+* **Styling**: Tailwind CSS 4 + Shadcn-Svelte
+* **Video Handling**: MediaRecorder API + `ffmpeg` (for merging)
 
 ## License
 
