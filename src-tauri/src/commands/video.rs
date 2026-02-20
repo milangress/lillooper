@@ -31,8 +31,28 @@ pub async fn merge_loops(session_dir: String, output_path: String) -> Result<Str
         ));
     }
 
-    // Sort by filename to ensure correct order
-    composed_files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    // Sort by numerical index to ensure correct natural order
+    composed_files.sort_by(|a, b| {
+        let a_idx = a
+            .file_name()
+            .to_string_lossy()
+            .strip_prefix("loop_")
+            .and_then(|s| s.split('_').next())
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        let b_idx = b
+            .file_name()
+            .to_string_lossy()
+            .strip_prefix("loop_")
+            .and_then(|s| s.split('_').next())
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        if a_idx == b_idx {
+            a.file_name().cmp(&b.file_name())
+        } else {
+            a_idx.cmp(&b_idx)
+        }
+    });
 
     // Create a temporary concat file for ffmpeg
     let concat_file_path = session_path.join(".concat_list.txt");
@@ -40,25 +60,29 @@ pub async fn merge_loops(session_dir: String, output_path: String) -> Result<Str
 
     for entry in &composed_files {
         let path = entry.path();
-        writeln!(concat_file, "file '{}'", path.display())?;
+        let path_str = path.display().to_string().replace('\'', "'\\''");
+        writeln!(concat_file, "file '{}'", path_str)?;
     }
     concat_file.flush()?;
 
+    let concat_file_str = concat_file_path.to_string_lossy().into_owned();
+
     // Run ffmpeg
-    let output = Command::new("ffmpeg")
+    let output = tokio::process::Command::new("ffmpeg")
         .args([
             "-f",
             "concat",
             "-safe",
             "0",
             "-i",
-            concat_file_path.to_str().unwrap(),
+            &concat_file_str,
             "-c",
             "copy",
             "-y", // Overwrite output
             &output_path,
         ])
-        .output();
+        .output()
+        .await;
 
     // Cleanup concat file
     let _ = fs::remove_file(&concat_file_path);

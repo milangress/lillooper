@@ -16,7 +16,7 @@ The app is designed for "multi-exposure" or "video collage" effects from a singl
 * **Loop Mode**:
   * **Auto-Rec**: Records 3:30 loops automatically.
   * **Stacking**: Previous loops are used as the background for the current performance.
-  * **Auto-Save**: Both raw and composed loops are saved to your `Videos/lillooper` directory for every session.
+  * **Auto-Save**: Both raw and composed loops are saved to `~/Videos/lillooper/[timestamp]/` for every session.
 * **Real-Time Preview**:
   * **Editor Mode**: See the raw feed with an overlay of the keyed result in-place.
   * **Live Mode**: See the final full-screen composition.
@@ -50,9 +50,9 @@ The app is designed for "multi-exposure" or "video collage" effects from a singl
 ### 4. Loop Mode (Performance)
 
 * Click **"Start Loop"** to begin a session.
-* The app will record 3.5-minute loops. When a loop completes, it automatically becomes the new background.
+* The app will record 3:30 loops. When a loop completes, it automatically becomes the new background.
 * Switch to **Live Preview** to see the full composition.
-* All loops are saved automatically in timestamped folders within your `Videos` directory.
+* All loops are saved automatically to `~/Videos/lillooper/[timestamp]/`.
 
 ### 5. Exporting
 

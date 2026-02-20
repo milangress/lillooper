@@ -56,9 +56,14 @@ echo "🎬 Found $FILE_COUNT composed loop(s)"
 
 # Create concat list file
 CONCAT_LIST=$(mktemp)
-for f in $(ls loop_*_composed.$EXTENSION | sort); do
-    echo "file '$PWD/$f'" >> "$CONCAT_LIST"
-    echo "  ✓ $f"
+trap 'rm -f "$CONCAT_LIST"' EXIT
+
+# Use globbing directly to safely handle spaces in filenames
+for f in loop_*_composed."$EXTENSION"; do
+    if [[ -e "$f" ]]; then
+        echo "file '$PWD/$f'" >> "$CONCAT_LIST"
+        echo "  ✓ $f"
+    fi
 done
 
 # Ensure output has correct extension
@@ -78,9 +83,6 @@ echo "🔄 Merging videos..."
 
 # Run ffmpeg concatenation (copy codec for speed, no re-encoding)
 ffmpeg -f concat -safe 0 -i "$CONCAT_LIST" -c copy "$OUTPUT_PATH" -y -loglevel warning
-
-# Cleanup
-rm "$CONCAT_LIST"
 
 echo ""
 echo "✅ Done! Merged video saved to:"
