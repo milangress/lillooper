@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="lil_looper icon" width="64"/>
+</div>
+
 # lil_looper (Video Compositor)
 
 A real-time video compositing and looping tool for workshops, creative performance, and stop-motion experimentation.
@@ -7,6 +11,24 @@ A real-time video compositing and looping tool for workshops, creative performan
 **lil_looper** allows you to take a single camera feed (e.g., an overhead camera), define multiple "crop" regions, and composite them into a single full-screen video output with independent chroma key settings per layer.
 
 The app is designed for "multi-exposure" or "video collage" effects from a single live source, and features a powerful **Loop Mode** that automatically records and stacks loops into a continuous background.
+
+<p align="center">
+  <img src="docs/img/photo_screen.jpg" alt="Screen" />
+  <br>
+  <em>Workshop: Holding space for defying gravity, Sandberg Institut 2025</em>
+</p>
+
+<p align="center">
+  <img src="docs/img/photo_gloves.jpg" alt="Gloves" />
+  <br>
+  <em>Workshop: Holding space for defying gravity, Sandberg Institut 2025</em>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot_1.png" alt="Screenshot 1" width="32%" />
+  <img src="docs/img/screenshot_2.png" alt="Screenshot 2" width="32%" />
+  <img src="docs/img/screenshot_3.png" alt="Screenshot 3" width="32%" />
+</p>
 
 ## Features
 
